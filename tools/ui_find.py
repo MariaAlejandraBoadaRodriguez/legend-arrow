@@ -2,6 +2,7 @@
 """Find a node in a `uiautomator dump` XML by text / content-desc / resource-id.
 
     ui_find.py dump.xml REGEX [REGEX ...]
+    ui_find.py dump.xml --list      (all labels, "[c]" = clickable; diagnostics)
 
 Each REGEX is tried in order (case-insensitive, full match against the
 node's text, then content-desc, then the last part of its resource-id).
@@ -33,7 +34,21 @@ def centre(bounds):
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
+def listing(ns):
+    """Every labelled node: "label [clickable]" (diagnostics, no tap)."""
+    out = []
+    for n in ns:
+        for label in (n.get("text"), n.get("content-desc")):
+            label = (label or "").strip()
+            if label:
+                out.append(re.sub(r"[^A-Za-z0-9 _-]", "_", label)[:50] + (" [c]" if n.get("clickable") == "true" else ""))
+    return out
+
+
 def main(argv):
+    if len(argv) == 3 and argv[2] == "--list":
+        print(" | ".join(listing(nodes(argv[1]))))
+        return 0
     if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 2

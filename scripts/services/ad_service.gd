@@ -108,6 +108,12 @@ func retry_wait() -> float:
 func watch_for_hint() -> String:
 	if not rewarded_available():
 		return "unavailable"
+	# A quiet background preload still loading: the player's tap turns it into
+	# a requested show (loading sheet, then the ad). Before 0.3.0 this returned
+	# "busy" and the tap did nothing (real SDK, CI run 47291412765, API 34).
+	if reward_state == RewardState.LOADING and not _show_when_ready:
+		_show_when_ready = true
+		return "started"
 	if is_busy():
 		return "busy"
 	if reward_state == RewardState.READY:

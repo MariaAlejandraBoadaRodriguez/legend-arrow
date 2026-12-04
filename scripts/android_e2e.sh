@@ -78,7 +78,7 @@ CONSENT_DECLINE=('Do not consent' "Don.t consent" 'Reject( all)?' 'Decline( all)
 CONSENT_MANAGE=('Manage options' 'More options' 'Manage')
 CONSENT_CONFIRM=('Confirm choices' 'Save( (&|and) exit)?' 'Confirm' 'Submit')
 US_FORM=('.*(sell|share).*(personal|information).*' '.*opt.?out.*' '.*your privacy choices.*' '.*privacy choices.*')
-US_CLOSE=('Confirm' 'Save' 'Close' 'Done' 'OK' 'Got it' 'Submit' 'Back' 'close.*')
+US_CLOSE=('(Confirm|Save|Close|Done|OK|Got it|Submit)( .*)?' 'Back' 'close.*' 'Navigate up' 'Dismiss')
 AD_CLOSE=('close' 'close ad' 'skip' 'skip ad' 'skip video' 'close_button' '.*close.*' 'x')
 AD_RESUME=('resume( video)?' 'continue( watching)?')
 ui_dump() {
@@ -95,14 +95,32 @@ ui_tap() {   # ui_tap PATTERN... -> taps the first match, prints its label
 focused() { adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | tr -d '\r'; }
 app_in_front() { focused | grep "mCurrentFocus" | grep -q "$ACTIVITY\|${ACTIVITY#*/}" && ! focused | grep "mCurrentFocus" | grep -q "AdActivity"; }
 
+# After a tap on Google's form (a WebView): confirm the button is gone. A tap
+# that lands before the WebView is interactive does nothing (run 47291412765,
+# API 26); tap again, at most 2 more times, and say so in the result.
+# Prints "" when gone, "+retap(N)" when a re-tap was needed, ">still_open" if not.
+form_gone() {
+  local -n pats="$1"; local n out=""
+  for n in 1 2 3; do
+    sleep 4
+    if ui_dump && ui_find "${pats[@]}" >/dev/null; then
+      echo "consent form still open after tap $n: $(ui_find --list)" >&2
+      (( n < 3 )) && ui_tap "${pats[@]}" >/dev/null && out="+retap($n)"
+    else
+      echo "$out"; return
+    fi
+  done
+  echo "$out>still_open"
+}
+
 consent_answer() {   # consent_answer accept|decline -> "tapped:<label>" | "notfound"
   local end=$(( $(date +%s) + 90 )) lbl
   while (( $(date +%s) < end )); do
     if ui_dump; then
       if [[ "$1" == accept ]]; then
-        lbl="$(ui_tap "${CONSENT_ACCEPT[@]}")" && { sleep 3; echo "tapped:$lbl"; return; }
+        lbl="$(ui_tap "${CONSENT_ACCEPT[@]}")" && { echo "tapped:$lbl$(form_gone CONSENT_ACCEPT)"; return; }
       else
-        lbl="$(ui_tap "${CONSENT_DECLINE[@]}")" && { sleep 3; echo "tapped:$lbl"; return; }
+        lbl="$(ui_tap "${CONSENT_DECLINE[@]}")" && { echo "tapped:$lbl$(form_gone CONSENT_DECLINE)"; return; }
         if lbl="$(ui_tap "${CONSENT_MANAGE[@]}")"; then
           sleep 3
           local end2=$(( $(date +%s) + 30 )) c
@@ -133,17 +151,26 @@ consent_absent() {   # no consent button in >= 3 readable dumps over 20 s -> "ab
   if (( dumps < 3 )); then echo "unreadable:$dumps"; else echo "absent"; fi
 }
 
-us_optout() {   # US privacy form visible -> close it -> "seen:<label>" | "notfound"
-  local end=$(( $(date +%s) + 60 )) seen="" c
+us_optout() {   # US privacy form visible -> close it -> "seen:<label>>closed:<how>" | "seen:...>still_open" | "notfound"
+  local end=$(( $(date +%s) + 60 )) seen="" c="" n
   while (( $(date +%s) < end )); do
     if ui_dump; then
       if [[ -z "$seen" ]]; then
         seen="$(ui_find "${US_FORM[@]}")" && seen="${seen#* * }" || seen=""
       fi
       if [[ -n "$seen" ]]; then
-        c="$(ui_tap "${US_CLOSE[@]}")" || { adb shell input keyevent KEYCODE_BACK; c="back"; }
-        sleep 3
-        echo "seen:$seen>$c"; return
+        # Labels go to the CI log (run 47291412765: no close label matched,
+        # BACK left the form open and the app never got the closed callback).
+        echo "us_optout labels: $(ui_find --list)" >&2
+        for n in 1 2 3; do
+          if app_in_front && ! ui_find "${US_FORM[@]}" >/dev/null; then echo "seen:$seen>closed:$c"; return; fi
+          if lbl="$(ui_tap "${US_CLOSE[@]}")"; then c="${c}tap($lbl),"; else adb shell input keyevent KEYCODE_BACK; c="${c}back,"; fi
+          sleep 3
+          ui_dump || true
+        done
+        if app_in_front && ! ui_find "${US_FORM[@]}" >/dev/null; then echo "seen:$seen>closed:$c"; return; fi
+        echo "us_optout labels after closing attempts: $(ui_find --list)" >&2
+        echo "seen:$seen>still_open:$c"; return
       fi
     fi
     sleep 3

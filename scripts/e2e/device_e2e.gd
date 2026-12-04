@@ -1100,7 +1100,7 @@ func _consent_eea(accept_first: bool) -> void:
 	if not await _setup_tutorial_done(): return
 	var first := "consent_accept" if accept_first else "consent_decline"
 	var r := await host_action_result(first)
-	if not check(r.begins_with("tapped:"), "GDPR consent form appeared at launch and was answered (%s)" % r): return
+	if not check(r.begins_with("tapped:") and not r.contains("still_open"), "GDPR consent form appeared at launch and was answered (%s)" % r): return
 	if not await _wait_consent(): return
 	if not await wait_for(func(): return Game.ads.consent.updates >= 1 and Game.ads.consent.status == "obtained", 20.0, "consent obtained"): return
 	_log.append("after first answer: " + _consent_summary())
@@ -1114,7 +1114,7 @@ func _consent_eea(accept_first: bool) -> void:
 	if not await _open_privacy_options(): return
 	var second := "consent_decline" if accept_first else "consent_accept"
 	r = await host_action_result(second)
-	if not check(r.begins_with("tapped:"), "Settings -> Privacy options reopened the consent form (%s)" % r): return
+	if not check(r.begins_with("tapped:") and not r.contains("still_open"), "Settings -> Privacy options reopened the consent form (%s)" % r): return
 	if not await wait_for(func(): return Game.ads.consent.updates > before, 20.0, "consent updated after the form"): return
 	var want_second := "0" if accept_first else "1"
 	if not check(Game.ads.consent.tcf_purpose_1 == want_second, "choice changed from Settings: purpose 1 = %s (%s)" % [want_second, _consent_summary()]): return
@@ -1154,6 +1154,7 @@ func ads_real_consent_us() -> void:
 	if not await _open_privacy_options(): return
 	r = await host_action_result("us_optout")
 	if not check(r.begins_with("seen:"), "US privacy (opt-out) form opened from Settings (%s)" % r): return
+	if not check(r.contains(">closed:"), "US privacy form closed by the player (%s)" % r): return
 	if not await wait_for(func(): return closed[0], 30.0, "privacy options form closed"): return
 	if not check(Game.current_screen_name() == "settings", "back on Settings"): return
 
@@ -1169,23 +1170,32 @@ func ads_real_rewarded() -> void:
 	Game.ads.hint_granted.connect(func(_pid): granted[0] += 1)
 	if not await _open_level("forest_drake"): return
 	var pz: Control = Game.current_screen()
+	# Puzzle time at the exact moments the ad starts and ends (in-app signals;
+	# the host only notices the app is back a uiautomator dump later, run
+	# 47291412765, so wall-clock windows around the host action over-count).
+	var at := {"start": -1, "end": -1}
+	Game.ads.fullscreen_started.connect(func(): at.start = pz.session.elapsed_ms())
+	Game.ads.fullscreen_ended.connect(func(): at.end = pz.session.elapsed_ms())
 	if not await _spend_free_hints(pz): return
 	for round_i in 2:
 		if not await tap("HintButton"): return
 		if not await wait_dialog(pz, "HintSheet"): return
 		if not await tap("WatchAdButton"): return
+		at.start = -1
+		at.end = -1
 		if not await wait_for(func(): return Game.ad_fullscreen, 60.0, "test rewarded ad on screen (round %d)" % (round_i + 1)): return
-		await seconds(2.0)
-		var t0: int = pz.session.elapsed_ms()
 		var receipts_before: int = Game.progression.data.ad_receipts.size()
 		if round_i == 1:
 			if not await host_action("home"): return   # T7: background during the ad, then back
 		var r := await host_action_result("ad_finish", 180.0)
 		if not check(r.begins_with("closed:"), "test rewarded ad watched and closed (%s)" % r): return
 		if not await wait_for(func(): return not Game.ad_fullscreen, 20.0, "back in the game after the ad"): return
-		await seconds(1.0)
-		var held: int = pz.session.elapsed_ms() - t0
-		if not check(held <= 1500, "timer held during the ad (+%d ms while the ad showed)" % held): return
+		var held: int = int(at.end) - int(at.start)
+		if not check(int(at.start) >= 0 and int(at.end) >= 0 and held <= SpeedTimer.MAX_TICK_MS,
+			"timer held during the ad: %d ms at start, %d ms at end (+%d ms, max one %d ms tick)" % [at.start, at.end, held, SpeedTimer.MAX_TICK_MS]): return
+		var after_ad: int = pz.session.elapsed_ms()
+		await seconds(2.0)
+		if not check(pz.session.elapsed_ms() > after_ad, "timer runs again after the ad"): return
 		if not check(Game.progression.data.ad_receipts.size() == receipts_before + 1, "exactly one receipt for this ad (%d -> %d)" % [receipts_before, Game.progression.data.ad_receipts.size()]): return
 		if not check(granted[0] == round_i + 1, "hint granted exactly once per ad (total %d)" % granted[0]): return
 		if not check(_saved().ad_receipts.size() == receipts_before + 1, "receipt on disk"): return
