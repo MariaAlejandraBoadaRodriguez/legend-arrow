@@ -1099,7 +1099,7 @@ func ads_real_consent_eea_decline() -> void:
 func _consent_eea(accept_first: bool) -> void:
 	if not await _setup_tutorial_done(): return
 	var first := "consent_accept" if accept_first else "consent_decline"
-	var r := await host_action_result(first)
+	var r := await host_action_result(first, 240.0)
 	if not check(r.begins_with("tapped:") and not r.contains("still_open"), "GDPR consent form appeared at launch and was answered (%s)" % r): return
 	if not await _wait_consent(): return
 	if not await wait_for(func(): return Game.ads.consent.updates >= 1 and Game.ads.consent.status == "obtained", 20.0, "consent obtained"): return
@@ -1113,7 +1113,7 @@ func _consent_eea(accept_first: bool) -> void:
 	var before := Game.ads.consent.updates
 	if not await _open_privacy_options(): return
 	var second := "consent_decline" if accept_first else "consent_accept"
-	r = await host_action_result(second)
+	r = await host_action_result(second, 240.0)
 	if not check(r.begins_with("tapped:") and not r.contains("still_open"), "Settings -> Privacy options reopened the consent form (%s)" % r): return
 	if not await wait_for(func(): return Game.ads.consent.updates > before, 20.0, "consent updated after the form"): return
 	var want_second := "0" if accept_first else "1"

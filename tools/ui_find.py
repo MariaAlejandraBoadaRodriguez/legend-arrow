@@ -29,7 +29,10 @@ def centre(bounds):
     if not m:
         return None
     x1, y1, x2, y2 = map(int, m.groups())
-    if x2 <= x1 or y2 <= y1:
+    # Degenerate boxes: Google's privacy-options WebView sometimes reports
+    # [0,0][2,2] or zero-width bounds for real buttons (CI run 47300756262);
+    # tapping there hits nothing. Treat them as "not located yet".
+    if x2 - x1 < 8 or y2 - y1 < 8:
         return None
     return (x1 + x2) // 2, (y1 + y2) // 2
 

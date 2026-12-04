@@ -109,9 +109,7 @@ form_gone() {
         # The button may sit below the visible part of the WebView (run
         # 47295881394, API 26: three taps on its reported bounds did nothing):
         # scroll the form to its end, read it again, tap.
-        local wh; wh="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1)"
-        local w="${wh%x*}" h="${wh#*x}"
-        adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 400
+        nudge
         sleep 2
         ui_dump && ui_tap "${pats[@]}" >/dev/null && out="+scroll_retap($n)"
       fi
@@ -122,9 +120,19 @@ form_gone() {
   echo "$out>still_open"
 }
 
+# Small upward swipe: makes the form's WebView refresh its accessibility
+# bounds (they were degenerate until a scroll, run 47300756262, API 26).
+nudge() {
+  local wh; wh="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1)"
+  local w="${wh%x*}" h="${wh#*x}"
+  adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 2)) 300
+}
+
 consent_answer() {   # consent_answer accept|decline -> "tapped:<label>" | "notfound"
-  local end=$(( $(date +%s) + 90 )) lbl
+  local end=$(( $(date +%s) + 90 )) lbl tries=0
   while (( $(date +%s) < end )); do
+    tries=$((tries + 1))
+    (( tries % 3 == 0 )) && { nudge; sleep 1; }
     if ui_dump; then
       if [[ "$1" == accept ]]; then
         lbl="$(ui_tap "${CONSENT_ACCEPT[@]}")" && { echo "tapped:$lbl$(form_gone CONSENT_ACCEPT)"; return; }
