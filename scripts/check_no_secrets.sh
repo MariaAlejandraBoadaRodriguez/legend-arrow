@@ -17,4 +17,11 @@ if git grep -lE '^(MII[A-Za-z0-9+/]{60,}|/u3\+7Q[A-Za-z0-9+/]{40,})' -- . ':!add
   git grep -lE '^(MII[A-Za-z0-9+/]{60,}|/u3\+7Q[A-Za-z0-9+/]{40,})' -- . ':!addons/gut' >&2
   exit 1
 fi
-echo "check_no_secrets: OK (no keystores, keys or ads_release.json tracked)"
+# The owner's real AdMob app / ad unit IDs live only in GitHub Actions
+# variables (0.3.0, D-57). Only the bare publisher id may appear in docs.
+if git grep -nE 'ca-app-pub-1886828914694492[~/][0-9]' -- . >/dev/null 2>&1; then
+  echo "!! a real AdMob app or ad unit ID is committed (use the ADMOB_* repository variables):" >&2
+  git grep -lE 'ca-app-pub-1886828914694492[~/][0-9]' -- . >&2
+  exit 1
+fi
+echo "check_no_secrets: OK (no keystores, keys, ads_release.json or real AdMob IDs tracked)"

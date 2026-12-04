@@ -1,6 +1,6 @@
 # Legend Arrow 0.3.0: real AdMob ads (plan, phase 1)
 
-Status: **phase 1 done; owner answered the open questions on 2026-12-04 (D-58…D-63, section 5).** Phase 2 (wiring, versionCode 5, tests, release rehearsal) starts only after the owner confirms the GitHub variables are set.
+Status: **phase 2 in progress** (owner confirmed setup 2026-12-04, D-64). Decisions D-58, D-59, D-62, D-63, D-64 are current.
 
 Owner decision (D-55): monetize with **AdMob ads only**; no in-app purchases yet. Production today: 0.2.1 / versionCode 4, built `without-ads`.
 
@@ -36,7 +36,7 @@ Notes from the audit:
 
 | Rule | Final |
 |---|---|
-| Audience | **13+ only** (Play Console target audience 13+; owner re-confirms). No child-directed (TFCD) or under-age-of-consent (TFUA) tags. Personalised ads only where UMP consent allows; non-personalised otherwise. Max ad content rating **PG** (D-60). |
+| Audience | **13+ only** (Play Console target audience 13+; owner re-confirms). No child-directed (TFCD) or under-age-of-consent (TFUA) tags. Personalised ads only where UMP consent allows; non-personalised otherwise. Max ad content rating **T** (D-64, supersedes PG). |
 | Formats | **Rewarded hint** + **one interstitial slot**. No banners, no app-open ads, no rewarded interstitials, no ads on Home, Settings, Bestiary or level select. |
 | Never | In the tutorial (first run or replay); during a puzzle (an ad only starts from the player's own tap on "Watch ad" in the hint sheet, which pauses the timer); during or right after an awakening; on app launch/resume; on Back; after a failure. |
 | Rewarded | **Unchanged from 0.2.1 code** (D-63): always optional, offered only after the 3 free hints, reward stated before, granted once from the SDK callback, "No ad available. You can keep playing." on failure. (The earlier proposal "not on world 1's first 3 puzzles" is dropped.) |
@@ -77,8 +77,8 @@ No banner, app-open or native units.
 Only then set `ADMOB_CONSENT_MESSAGES_PUBLISHED` = `true` (section 4).
 
 ### 3d. Blocking controls (AdMob → Blocking controls → Legend Arrow, or "All apps")
-- **Content → Maximum ad content rating: PG** (D-60). G is the safer, lower-fill option; T and MA are too strong for a calm 13+ dragon game. The app also sends PG on every request.
-- **Sensitive categories** (Content → Sensitive categories): **block** Dating, Sexual & reproductive health, References to sex & sexuality, Sensational & shocking, Get rich quick, Gambling & betting (if offered), Consumer loans, Weight loss, Cosmetic procedures & body modification, Black magic, astrology & esoteric, Politics, Religion. Leave the rest allowed (blocking more lowers fill). AdMob's category names change over time: block the closest match it shows.
+- **Content → Maximum ad content rating: T** (D-64, owner; supersedes PG). The app also sends T on every request.
+- **Sensitive categories** (owner, D-64): **blocked** Dating, References to sex, Sexual & reproductive health; all others allowed.
 
 ## 4. GitHub Actions repository variables
 
@@ -91,7 +91,7 @@ GitHub → repository → **Settings → Secrets and variables → Actions → V
 | `ADMOB_INTERSTITIAL_UNIT_ID` | unit 2 ID | `ca-app-pub-1886828914694492/<digits>` |
 | `ADMOB_CONSENT_MESSAGES_PUBLISHED` | `true` once the GDPR + US state messages are **published** | exactly `true` |
 
-Why variables and not secrets: AdMob IDs are not credentials (they end up in every installed APK), but they must not live in git. They are only read by `release.yml`. The old `ADS_RELEASE_JSON` secret becomes unused in phase 2 and can be deleted afterwards.
+Why variables and not secrets: AdMob IDs are not credentials (they end up in every installed APK), but they must not live in git. They are only read by `release.yml`. Phase 2 (D-65): `release.yml` and CI's with-ads AAB rehearsal both write `ads_release.json` from these variables via `scripts/write_ads_config.sh`; the old `ADS_RELEASE_JSON` secret is unused and can be deleted.
 
 Rules phase 2 enforces (all already decided here):
 - **Real IDs are never committed.** `release.yml` writes `ads_release.json` into the runner workspace from the variables, uses it once and deletes it; `check_no_secrets.sh` fails if that file (or any `ca-app-pub-1886828914694492` string) is ever tracked.
@@ -103,14 +103,15 @@ Rules phase 2 enforces (all already decided here):
 | # | Question | Answer | Decision |
 |---|---|---|---|
 | 1 | Audience / AD_ID | **13+ only**; remove TFCD/TFUA; keep the "never during puzzle, tutorial, awakening, launch/resume, Back" rules; **AD_ID included** in the with-ads build | D-58, D-59 |
-| 2 | Content rating | Owner leans PG; recommended **PG** | D-60 |
+| 2 | Content rating | Owner leans PG; recommended **PG** | D-60 (superseded) |
+| 2b | Content rating (2nd answer) | **T (Teen)**; sensitive categories blocked: Dating, References to sex, Sexual & reproductive health | **D-64** |
 | 3 | Interstitials | **Enabled** with the caps in section 2, **max 2 per session** | D-61 (superseded) |
 | 3b | Interstitial cadence (2nd answer) | **Every 4 first-time dragon completions**, first after world 1's 4th dragon; no session cap; 180 s gap; 120 s after launch; only if loaded; replays don't count; rewarded unchanged; no banner, no app-open | **D-63** |
 | 4 | Consent tests | EEA (debug geography): form **must** appear; game playable after accept and after decline; Settings → Privacy options reopens it. Non-EEA: no form. US state message tested too | D-62 |
 
 Done now (2026-12-04): `AD_ID` is no longer stripped by `addons/legend_ads` (Privacy Sandbox permissions still are); `tools/permissions_with_ads.txt` includes it; `check_apk.sh` / `export_release.sh` require AD_ID in ads builds and forbid it in no-ads builds. Privacy page and `docs/store/DATA_SAFETY_ADS.md` rewritten for 13+.
 
-Phase 2 code (not done yet): `AdConfig` audience `adult` (no TFCD/TFUA, rating PG), `AdSettings.parse` (Kotlin) no longer forces child flags, `InterstitialPolicy` cadence + gates above (D-63) + saved first-completion counter + new slot, UMP debug geography (EEA / regulated US state / other) in debug builds for the E2E tests, `PRIVACY_ADS` string, release variables and versionCode 5.
+Phase 2 code (not done yet): `AdConfig` audience `adult` (no TFCD/TFUA, rating T), `AdSettings.parse` (Kotlin) no longer forces child flags, `InterstitialPolicy` cadence + gates above (D-63) + saved first-completion counter + new slot, UMP debug geography (EEA / regulated US state / other) in debug builds for the E2E tests, `PRIVACY_ADS` string, release variables and versionCode 5.
 
 ## 6. Phase 2 test list (agreed; nothing run yet)
 

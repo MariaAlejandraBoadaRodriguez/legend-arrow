@@ -18,7 +18,13 @@ const TRIGGER := "user://e2e_journey.txt"
 const OUT_DIR := "user://e2e"
 const JOURNEYS := ["fresh_install", "partial_a", "partial_b", "blocked_undo", "hint_ad",
 	"awakening_replay", "settings_a", "settings_b", "replay_times", "background_resume", "rotate",
-	"world_unlock", "memory_transitions", "promo"]
+	"world_unlock", "memory_transitions", "promo",
+	# 0.3.0 ads (docs/ADS_V0_3.md §6). cadence_*: mock provider, own clean data.
+	"cadence_a", "cadence_b",
+	# Real Google SDK with Google's TEST IDs (debug build only), consent
+	# region forced with UMP debug settings, clean consent state each launch.
+	"ads_real_consent_eea", "ads_real_consent_eea_decline", "ads_real_consent_other",
+	"ads_real_consent_us", "ads_real_rewarded", "ads_real_interstitial"]
 const ACTION_DONE := "user://e2e_action_done"
 
 var journey := ""
@@ -28,6 +34,17 @@ var _log: Array[String] = []
 var _shots := 0
 var _tap_stats := {"n": 0, "max_held": 0.0}  # board taps: count, longest press->release the board saw
 var _frame_ms := {"puzzle": [], "awakening": []}  # per-frame times by screen (spec §14 budgets)
+
+
+## UMP debug geography for a real-SDK journey, "" for mock journeys.
+static func real_ads_geography(j: String) -> String:
+	if not j.begins_with("ads_real_"):
+		return ""
+	if j.contains("_eea"):
+		return "EEA"
+	if j.ends_with("_us"):
+		return "US_STATE"
+	return "OTHER"
 
 
 ## The journey to run, or "" (release builds, or no trigger file).
@@ -456,11 +473,26 @@ func _mem() -> Dictionary:
 ## Asks the CI script for a device action ("home", "rotate") and waits until
 ## the script reports it done (it creates ACTION_DONE inside the app's files).
 func host_action(action: String) -> bool:
+	return (await host_action_result(action)) != ""
+
+
+## Same, returning what the script wrote into ACTION_DONE ("done" when it
+## wrote nothing), or "" on timeout (already reported as a failed check).
+## The script's UI actions (consent_*, ad_finish, us_optout) write e.g.
+## "tapped:Consent", "absent", "closed:back".
+func host_action_result(action: String, timeout := 150.0) -> String:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ACTION_DONE))
 	_say("ACTION %s" % action)
-	var ok := await poll(func(): return FileAccess.file_exists(ACTION_DONE), 90.0)
+	var end := Time.get_ticks_msec() + int(timeout * 1000)
+	while Time.get_ticks_msec() < end and not FileAccess.file_exists(ACTION_DONE):
+		await get_tree().process_frame
+	if not check(FileAccess.file_exists(ACTION_DONE), "host action %s done" % action):
+		return ""
+	await frames(2)
+	var r := FileAccess.get_file_as_string(ACTION_DONE).strip_edges()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ACTION_DONE))
-	return check(ok, "host action %s done" % action)
+	_log.append("host %s -> %s" % [action, r])
+	return r if r != "" else "done"
 
 
 ## Solves the current puzzle waiting `pause_s` seconds after the first tap.
@@ -959,3 +991,299 @@ func shot(label: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	_shots += 1
 	img.save_png(OUT_DIR.path_join("%s_%02d_%s.png" % [journey, _shots, label]))
+
+
+# --- 0.3.0 ads journeys (docs/ADS_V0_3.md §6, D-62, D-63) ---------------------
+
+## Fresh data, tutorial marked done through the real progression API (the
+## tutorial itself is covered by fresh_install), Home.
+func _setup_tutorial_done() -> bool:
+	if not await reach_home(): return false
+	Game.progression.data.tutorial_done = true
+	Game.persist()
+	return true
+
+
+## Opens a dragon's level directly from Home's flow (level select of world 1).
+func _open_level(level_id: String) -> bool:
+	return await open_next_puzzle(level_id)
+
+
+## Results -> Next -> awakening (skip) -> Continue -> the dragon page. Returns
+## on the creature page reached from a fresh awakening.
+func _to_dragon_page() -> bool:
+	return await collect_awakening()
+
+
+## Spends the three free hints by following them (as hint_ad does).
+func _spend_free_hints(pz: Control) -> bool:
+	for i in 3:
+		if not await tap("HintButton"): return false
+		var h: String = pz.board.hint_id()
+		if not check(h != "" and pz.session.board.is_removable(h), "free hint %d points at a free arrow" % (i + 1)): return false
+		if not await tap_arrow(pz.board, h): return false
+		if not await poll(func(): return not pz.session.board.has_arrow(h), 2.0):
+			if not await tap_arrow(pz.board, h): return false
+			if not await wait_for(func(): return not pz.session.board.has_arrow(h), 3.0, "hinted arrow %s leaves (retry)" % h): return false
+		await idle(pz.board)
+	return check(pz.board.hint_id() == "", "free hints spent")
+
+
+func _wait_consent(timeout := 60.0) -> bool:
+	return await wait_for(func(): return Game.ads.consent.state in [ConsentService.State.READY, ConsentService.State.ERROR],
+		timeout, "UMP consent answered")
+
+
+func _consent_summary() -> String:
+	var c: ConsentService = Game.ads.consent
+	return "status=%s can_request_ads=%s privacy_options_required=%s gdpr_applies=%d tcf_purpose_1='%s' state=%d error='%s'" % [
+		c.status, c.can_request_ads, c.privacy_options_required, c.gdpr_applies, c.tcf_purpose_1, c.state, c.last_error]
+
+
+## The game stays playable: open a puzzle and remove one free arrow.
+func _still_playable(level_id: String) -> bool:
+	Game.reset_to("home")
+	if not await _open_level(level_id): return false
+	var pz: Control = Game.current_screen()
+	var free_id: String = pz.session.board.removable_ids()[0]
+	var n: int = pz.session.board.remaining_count()
+	if not await tap_arrow(pz.board, free_id): return false
+	return check(pz.session.board.remaining_count() == n - 1, "puzzle playable (arrow removed)")
+
+
+func _open_privacy_options() -> bool:
+	Game.reset_to("home")
+	if not await tap("SettingsButton"): return false
+	if not await wait_screen("settings"): return false
+	return await tap("PrivacyOptions")
+
+
+## T1 + T2, EEA: the GDPR form appears at first launch; accept; the game is
+## playable; Settings -> Privacy options reopens the form; decline there.
+func ads_real_consent_eea() -> void:
+	await _consent_eea(true)
+
+
+## T1 + T2, EEA: decline at first launch; playable; reopen and accept.
+func ads_real_consent_eea_decline() -> void:
+	await _consent_eea(false)
+
+
+func _consent_eea(accept_first: bool) -> void:
+	if not await _setup_tutorial_done(): return
+	var first := "consent_accept" if accept_first else "consent_decline"
+	var r := await host_action_result(first)
+	if not check(r.begins_with("tapped:"), "GDPR consent form appeared at launch and was answered (%s)" % r): return
+	if not await _wait_consent(): return
+	if not await wait_for(func(): return Game.ads.consent.updates >= 1 and Game.ads.consent.status == "obtained", 20.0, "consent obtained"): return
+	_log.append("after first answer: " + _consent_summary())
+	if not check(Game.ads.consent.gdpr_applies == 1, "GDPR applies (EEA debug geography): " + _consent_summary()): return
+	var want_first := "1" if accept_first else "0"
+	if not check(Game.ads.consent.tcf_purpose_1 == want_first, "TCF purpose 1 = %s after %s" % [want_first, first]): return
+	if not check(Game.ads.consent.privacy_options_required, "privacy options entry required in the EEA"): return
+	await shot("consent_eea_after_first")
+	if not await _still_playable("forest_drake"): return
+	var before := Game.ads.consent.updates
+	if not await _open_privacy_options(): return
+	var second := "consent_decline" if accept_first else "consent_accept"
+	r = await host_action_result(second)
+	if not check(r.begins_with("tapped:"), "Settings -> Privacy options reopened the consent form (%s)" % r): return
+	if not await wait_for(func(): return Game.ads.consent.updates > before, 20.0, "consent updated after the form"): return
+	var want_second := "0" if accept_first else "1"
+	if not check(Game.ads.consent.tcf_purpose_1 == want_second, "choice changed from Settings: purpose 1 = %s (%s)" % [want_second, _consent_summary()]): return
+	if not check(Game.current_screen_name() == "settings", "back on Settings after the form"): return
+	if not await _still_playable("forest_drake"): return
+
+
+## T3: outside the EEA and regulated US states no form appears; ads allowed;
+## Privacy options shows the game's own privacy page.
+func ads_real_consent_other() -> void:
+	if not await _setup_tutorial_done(): return
+	if not await _wait_consent(): return
+	var r := await host_action_result("consent_absent")
+	if not check(r == "absent", "no consent form outside regulated regions (%s)" % r): return
+	_log.append(_consent_summary())
+	if not check(Game.ads.consent.status == "not_required" and Game.ads.consent.can_request_ads, "consent not required, ads allowed: " + _consent_summary()): return
+	if not check(Game.ads.consent.gdpr_applies != 1, "GDPR does not apply"): return
+	if not await _still_playable("forest_drake"): return
+	if not await _open_privacy_options(): return
+	if not await wait_screen("privacy"): return
+	await shot("privacy_page_other")
+
+
+## T4: regulated US state: no form at launch; Settings -> Privacy options
+## opens Google's US opt-out form; the game stays playable.
+func ads_real_consent_us() -> void:
+	if not await _setup_tutorial_done(): return
+	if not await _wait_consent(): return
+	var r := await host_action_result("consent_absent")
+	if not check(r == "absent", "no consent form at launch in a US state (%s)" % r): return
+	_log.append(_consent_summary())
+	if not check(Game.ads.consent.can_request_ads, "ads allowed: " + _consent_summary()): return
+	if not check(Game.ads.consent.privacy_options_required, "US state: privacy options entry required: " + _consent_summary()): return
+	if not await _still_playable("forest_drake"): return
+	var closed := [false]
+	Game.ads.provider.privacy_options_closed.connect(func(): closed[0] = true)
+	if not await _open_privacy_options(): return
+	r = await host_action_result("us_optout")
+	if not check(r.begins_with("seen:"), "US privacy (opt-out) form opened from Settings (%s)" % r): return
+	if not await wait_for(func(): return closed[0], 30.0, "privacy options form closed"): return
+	if not check(Game.current_screen_name() == "settings", "back on Settings"): return
+
+
+## T5, T7, T8 with a real Google TEST rewarded ad: the hint is granted
+## exactly once, the timer holds during the ad, and backgrounding the app
+## during a second ad changes nothing.
+func ads_real_rewarded() -> void:
+	if not await _setup_tutorial_done(): return
+	if not await _wait_consent(): return
+	if not check(Game.ads.consent.can_request_ads, "ads allowed: " + _consent_summary()): return
+	var granted := [0]
+	Game.ads.hint_granted.connect(func(_pid): granted[0] += 1)
+	if not await _open_level("forest_drake"): return
+	var pz: Control = Game.current_screen()
+	if not await _spend_free_hints(pz): return
+	for round_i in 2:
+		if not await tap("HintButton"): return
+		if not await wait_dialog(pz, "HintSheet"): return
+		if not await tap("WatchAdButton"): return
+		if not await wait_for(func(): return Game.ad_fullscreen, 60.0, "test rewarded ad on screen (round %d)" % (round_i + 1)): return
+		await seconds(2.0)
+		var t0: int = pz.session.elapsed_ms()
+		var receipts_before: int = Game.progression.data.ad_receipts.size()
+		if round_i == 1:
+			if not await host_action("home"): return   # T7: background during the ad, then back
+		var r := await host_action_result("ad_finish", 180.0)
+		if not check(r.begins_with("closed:"), "test rewarded ad watched and closed (%s)" % r): return
+		if not await wait_for(func(): return not Game.ad_fullscreen, 20.0, "back in the game after the ad"): return
+		await seconds(1.0)
+		var held: int = pz.session.elapsed_ms() - t0
+		if not check(held <= 1500, "timer held during the ad (+%d ms while the ad showed)" % held): return
+		if not check(Game.progression.data.ad_receipts.size() == receipts_before + 1, "exactly one receipt for this ad (%d -> %d)" % [receipts_before, Game.progression.data.ad_receipts.size()]): return
+		if not check(granted[0] == round_i + 1, "hint granted exactly once per ad (total %d)" % granted[0]): return
+		if not check(_saved().ad_receipts.size() == receipts_before + 1, "receipt on disk"): return
+		if not await wait_for(func(): return pz.board.hint_id() != "", 5.0, "earned hint shown"): return
+		await shot("real_rewarded_%d" % (round_i + 1))
+		if not await tap_arrow(pz.board, pz.board.hint_id()): return
+		await idle(pz.board)
+	if not await solve_current("forest_drake"): return
+	if not await wait_screen("level_complete"): return
+	if not await _to_dragon_page(): return
+
+
+## T10 with a real Google TEST interstitial: three dragons recorded through
+## the real progression rules, the 4th solved by taps; after 120 s from
+## launch, Continue on its page shows the interstitial; the next puzzle opens
+## with the timer not started.
+func ads_real_interstitial() -> void:
+	if not await _setup_tutorial_done(): return
+	for l in ["forest_drake", "fern_wyrmling", "mossback_drake"]:
+		Game.progression.complete_level(l)
+		Game.progression.mark_awakening_seen(l)
+	Game.persist()
+	if not check(Game.progression.ad_dragons_since_interstitial() == 3, "3 first-time dragons counted"): return
+	if not await _wait_consent(): return
+	if not await _open_level("thornclaw_whelp"): return
+	if not await solve_current("thornclaw_whelp"): return
+	if not await wait_screen("level_complete"): return
+	if not check(Game.progression.ad_dragons_since_interstitial() == 4, "4th first-time dragon -> due"): return
+	if not await _to_dragon_page(): return
+	if not await wait_for(func(): return Game.ads.interstitial_ready(), 60.0, "test interstitial loaded"): return
+	var wait := RemoteConfig.SECONDS_AFTER_LAUNCH + 3.0 - (Game.ads._now() - Game.ads.interstitials.launched_at)
+	if wait > 0.0:
+		_log.append("waiting %.0f s for the 120 s launch gate" % wait)
+		await seconds(wait)
+	if not await tap("ContinueButton"): return
+	if not await wait_for(func(): return Game.ad_fullscreen, 10.0, "interstitial on screen after Continue"): return
+	if not check(_saved().ads.dragons_since_interstitial == 0, "counter reset on disk"): return
+	var r := await host_action_result("ad_finish", 120.0)
+	if not check(r.begins_with("closed:"), "test interstitial closed (%s)" % r): return
+	if not await wait_for(func(): return not Game.ad_fullscreen, 20.0, "back in the game"): return
+	if not await wait_screen("puzzle"): return
+	if not check(Game.current_screen().session.elapsed_ms() == 0, "next puzzle's timer not started by the ad"): return
+	await shot("after_real_interstitial")
+
+
+## T10, T11, T15 (part 1, mock provider, own clean data): three first-time
+## dragons by taps, Continue after each -> no interstitial; replays never
+## count; the counter (3) is on disk before the app is killed.
+func cadence_a() -> void:
+	if not await _setup_tutorial_done(): return
+	Game.ads.interstitials.launched_at = -1000.0   # launch gate: unit tests + ads_real_interstitial
+	var i := 0
+	for l in ["forest_drake", "fern_wyrmling", "mossback_drake"]:
+		i += 1
+		if not await _open_level(l): return
+		if not await solve_current(l): return
+		if not await wait_screen("level_complete"): return
+		if not await _to_dragon_page(): return
+		if not await tap("ContinueButton"): return
+		await seconds(0.5)
+		if not check(mock.count("show_interstitial") == 0, "no interstitial after first-time dragon %d" % i): return
+		if not check(Game.progression.ad_dragons_since_interstitial() == i, "counter %d" % i): return
+	# Replays (Retry from results, Results -> Next) never count.
+	Game.reset_to("home")
+	Game.go("puzzle", {"level_id": "forest_drake"})
+	for k in 2:
+		if not await solve_current("forest_drake"): return
+		if not await wait_screen("level_complete"): return
+		if not await tap("RetryButton"): return
+	if not check(Game.progression.ad_dragons_since_interstitial() == 3, "replays do not count"): return
+	if not check(mock.count("show_interstitial") == 0, "no interstitial from replays"): return
+	Game.reset_to("home")
+	if not check(int(_saved().ads.dragons_since_interstitial) == 3, "counter 3 on disk before the kill"): return
+
+
+## T10, T12, T15 (part 2, after a kill): the counter came back from disk;
+## the 4th first-time dragon shows the interstitial at Continue; a due ad
+## within 180 s of the last full-screen ad is skipped and stays due; once
+## 180 s have passed it shows at the next slot (Results -> Next).
+func cadence_b() -> void:
+	if not await reach_home(): return
+	Game.ads.interstitials.launched_at = -1000.0
+	if not check(Game.progression.ad_dragons_since_interstitial() == 3, "counter restored from disk after kill (3)"): return
+	if not await _open_level("thornclaw_whelp"): return
+	if not await solve_current("thornclaw_whelp"): return
+	if not await wait_screen("level_complete"): return
+	if not await _to_dragon_page(): return
+	if not await wait_for(func(): return Game.ads.interstitial_ready(), 5.0, "interstitial preloaded"): return
+	if not await tap("ContinueButton"): return
+	if not await wait_for(func(): return mock.count("show_interstitial") == 1, 3.0, "interstitial after the 4th first-time dragon"): return
+	if not check(int(_saved().ads.dragons_since_interstitial) == 0, "counter reset on disk"): return
+	if not await wait_screen("puzzle"): return
+	if not check(Game.current_screen().session.elapsed_ms() == 0, "timer not started"): return
+	# Four more first-time dragons right away: due again, but < 180 s since the
+	# last full-screen ad -> skipped, stays due.
+	Game.reset_to("home")
+	for l in ["dewwing_drake", "barkhide_wyvern", "lichen_serpent"]:
+		if not check(Game.campaign.creature_of_level(l) != "", "%s exists" % l): return
+		Game.progression.complete_level(l)
+		Game.progression.mark_awakening_seen(l)
+	Game.persist()
+	var eighth := ""
+	for l in Game.campaign.levels_in_world("w01"):
+		if not Game.progression.is_level_completed(l) and Game.progression.is_level_unlocked(l):
+			eighth = l
+			break
+	if not check(eighth != "", "an 8th dragon is open"): return
+	if not await _open_level(eighth): return
+	if not await solve_current(eighth): return
+	if not await wait_screen("level_complete"): return
+	if not await _to_dragon_page(): return
+	if not await poll(func(): return Game.ads.interstitial_ready(), 5.0): pass
+	if not await tap("ContinueButton"): return
+	await seconds(0.5)
+	if not check(mock.count("show_interstitial") == 1, "skipped: < 180 s since the last full-screen ad"): return
+	if not check(Game.progression.ad_dragons_since_interstitial() == 4, "still due (4)"): return
+	# 180 s later (the policy clock is moved, not the device clock): the next
+	# slot shows it. Replay a dragon: Results -> Next is a slot.
+	Game.ads.interstitials.last_fullscreen_at -= RemoteConfig.HARD_MIN_SECONDS_BETWEEN_FULLSCREEN + 1
+	Game.reset_to("home")
+	Game.go("puzzle", {"level_id": "forest_drake"})
+	if not await solve_current("forest_drake"): return
+	if not await wait_screen("level_complete"): return
+	if not check(Game.progression.ad_dragons_since_interstitial() == 4, "replay does not count"): return
+	if not await wait_for(func(): return Game.ads.interstitial_ready(), 5.0, "interstitial loaded"): return
+	if not await tap("NextButton"): return
+	if not await wait_for(func(): return mock.count("show_interstitial") == 2, 3.0, "shown at Results -> Next once 180 s passed"): return
+	if not check(Game.progression.ad_dragons_since_interstitial() == 0, "counter reset"): return

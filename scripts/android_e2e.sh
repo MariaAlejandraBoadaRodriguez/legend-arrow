@@ -2,8 +2,9 @@
 # Android end-to-end suite on a running emulator/device (adb). Installs the
 # debug APK on a clean data dir and runs the DeviceE2E journeys inside the real
 # app, one launch per journey; "_a" -> "_b" pairs are separated by
-# `am force-stop` (process killed, no graceful quit). Ads are the in-app mock:
-# no live ad request is made.
+# `am force-stop` (process killed, no graceful quit). Ads are the in-app mock,
+# except the "ads_real_*" journeys (0.3.0): the real Google SDKs with Google's
+# TEST IDs only (debug build), consent region forced by UMP debug settings.
 #
 #   scripts/android_e2e.sh build/android/legend-arrow-debug.apk [out_dir]
 #
@@ -16,7 +17,7 @@ PKG="com.mariaalejandraboada.legendarrow"
 JOURNEYS=(${E2E_JOURNEYS:-fresh_install partial_a partial_b blocked_undo hint_ad awakening_replay settings_a settings_b replay_times background_resume rotate world_unlock memory_transitions})
 TIMEOUT_S="${E2E_TIMEOUT_S:-300}"
 rm -rf "$OUT"
-mkdir -p "$OUT/app" "$OUT/screencap" "$OUT/logcat"
+mkdir -p "$OUT/app" "$OUT/screencap" "$OUT/logcat" "$OUT/ui_dumps"
 
 adb wait-for-device
 adb shell getprop ro.build.version.release | sed 's/^/android: /'
@@ -67,10 +68,115 @@ clear_data() {
   [[ -z "$left" ]] || { echo "android_e2e: app data not empty after reset: $left" >&2; exit 1; }
 }
 
+# --- 0.3.0: Google's own UI (consent forms, test ads) -------------------------
+# Consent forms and full-screen ads are native/WebView UI outside the Godot
+# surface, so the script answers them from a `uiautomator dump` (the app only
+# sees the result). Patterns are full-match, case-insensitive (tools/ui_find.py).
+UI_XML="$OUT/ui_dump.xml"
+CONSENT_ACCEPT=('Consent' 'Accept( all)?' 'Agree( to all)?' 'I agree')
+CONSENT_DECLINE=('Do not consent' "Don.t consent" 'Reject( all)?' 'Decline( all)?')
+CONSENT_MANAGE=('Manage options' 'More options' 'Manage')
+CONSENT_CONFIRM=('Confirm choices' 'Save( (&|and) exit)?' 'Confirm' 'Submit')
+US_FORM=('.*(sell|share).*(personal|information).*' '.*opt.?out.*' '.*your privacy choices.*' '.*privacy choices.*')
+US_CLOSE=('Confirm' 'Save' 'Close' 'Done' 'OK' 'Got it' 'Submit' 'Back' 'close.*')
+AD_CLOSE=('close' 'close ad' 'skip' 'skip ad' 'skip video' 'close_button' '.*close.*' 'x')
+AD_RESUME=('resume( video)?' 'continue( watching)?')
+ui_dump() {
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || return 1
+  adb exec-out cat /data/local/tmp/ui.xml > "$UI_XML" 2>/dev/null || return 1
+  cp "$UI_XML" "$OUT/ui_dumps/$(date +%s)-${CUR_JOURNEY:-x}.xml" 2>/dev/null || true
+}
+ui_find() { python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" "$@"; }
+ui_tap() {   # ui_tap PATTERN... -> taps the first match, prints its label
+  local hit; hit="$(ui_find "$@")" || return 1
+  adb shell input tap ${hit%% *} $(cut -d' ' -f2 <<<"$hit")
+  cut -d' ' -f3- <<<"$hit"
+}
+focused() { adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | tr -d '\r'; }
+app_in_front() { focused | grep "mCurrentFocus" | grep -q "$ACTIVITY\|${ACTIVITY#*/}" && ! focused | grep "mCurrentFocus" | grep -q "AdActivity"; }
+
+consent_answer() {   # consent_answer accept|decline -> "tapped:<label>" | "notfound"
+  local end=$(( $(date +%s) + 90 )) lbl
+  while (( $(date +%s) < end )); do
+    if ui_dump; then
+      if [[ "$1" == accept ]]; then
+        lbl="$(ui_tap "${CONSENT_ACCEPT[@]}")" && { sleep 3; echo "tapped:$lbl"; return; }
+      else
+        lbl="$(ui_tap "${CONSENT_DECLINE[@]}")" && { sleep 3; echo "tapped:$lbl"; return; }
+        if lbl="$(ui_tap "${CONSENT_MANAGE[@]}")"; then
+          sleep 3
+          local end2=$(( $(date +%s) + 30 )) c
+          while (( $(date +%s) < end2 )); do
+            ui_dump && c="$(ui_tap "${CONSENT_CONFIRM[@]}")" && { sleep 3; echo "tapped:$lbl>$c"; return; }
+            sleep 2
+          done
+        fi
+      fi
+    fi
+    sleep 3
+  done
+  echo "notfound"
+}
+
+consent_absent() {   # no consent button in >= 3 readable dumps over 20 s -> "absent"
+  local end=$(( $(date +%s) + 20 )) hit dumps=0
+  while (( $(date +%s) < end )) || (( dumps < 3 && $(date +%s) < end + 40 )); do
+    if ui_dump; then
+      dumps=$((dumps + 1))
+      if hit="$(ui_find "${CONSENT_ACCEPT[@]}" "${CONSENT_DECLINE[@]}" "${CONSENT_MANAGE[@]}")"; then
+        echo "present:${hit#* * }"; return
+      fi
+    fi
+    sleep 3
+  done
+  # A UI we could not read proves nothing: report it instead of "absent".
+  if (( dumps < 3 )); then echo "unreadable:$dumps"; else echo "absent"; fi
+}
+
+us_optout() {   # US privacy form visible -> close it -> "seen:<label>" | "notfound"
+  local end=$(( $(date +%s) + 60 )) seen="" c
+  while (( $(date +%s) < end )); do
+    if ui_dump; then
+      if [[ -z "$seen" ]]; then
+        seen="$(ui_find "${US_FORM[@]}")" && seen="${seen#* * }" || seen=""
+      fi
+      if [[ -n "$seen" ]]; then
+        c="$(ui_tap "${US_CLOSE[@]}")" || { adb shell input keyevent KEYCODE_BACK; c="back"; }
+        sleep 3
+        echo "seen:$seen>$c"; return
+      fi
+    fi
+    sleep 3
+  done
+  echo "notfound"
+}
+
+ad_finish() {   # wait for the test ad to finish, close it -> "closed:<how>" | "stuck"
+  local start=$(date +%s) how="" lbl
+  while (( $(date +%s) - start < ${1:-170} )); do
+    if app_in_front; then echo "closed:${how:-by_itself}"; return; fi
+    local t=$(( $(date +%s) - start ))
+    if ui_dump; then
+      # Never close a rewarded video early: "resume" if Google asks.
+      if lbl="$(ui_tap "${AD_RESUME[@]}")"; then how="${how}resume($lbl),"; sleep 3; continue; fi
+      if (( t >= 32 )) && lbl="$(ui_tap "${AD_CLOSE[@]}")"; then how="${how}tap($lbl),"; sleep 3; continue; fi
+    fi
+    if (( t >= 45 && t % 10 < 3 )); then adb shell input keyevent KEYCODE_BACK; how="${how}back,"; fi
+    sleep 3
+  done
+  echo "stuck"
+}
+
 # Device actions a journey asks for with "LEGEND_E2E ACTION <name>"; the
-# journey waits until files/e2e_action_done exists.
+# journey waits until files/e2e_action_done exists and reads its content.
 do_action() {
+  local result="done"
   case "$1" in
+    consent_accept)  result="$(consent_answer accept)" ;;
+    consent_decline) result="$(consent_answer decline)" ;;
+    consent_absent)  result="$(consent_absent)" ;;
+    us_optout)       result="$(us_optout)" ;;
+    ad_finish)       result="$(ad_finish 170)" ;;
     home)     # background the app, wait, bring the same task back
       adb shell input keyevent KEYCODE_HOME
       sleep 8
@@ -82,8 +188,9 @@ do_action() {
       adb shell settings put system user_rotation 0
       sleep 2 ;;
   esac
-  retry adb shell "run-as $PKG sh -c 'touch files/e2e_action_done'"
-  echo "action $1 done"
+  result="$(tr -cd 'A-Za-z0-9 :>(),_-' <<<"$result" | head -c 200)"
+  retry adb shell "run-as $PKG sh -c 'echo \"$result\" > files/e2e_action_done'"
+  echo "action $1 done: $result"
 }
 
 # `logcat -c` fails on some images (API 26: "failed to clear the 'main'
@@ -110,6 +217,7 @@ results=()
 fail=0
 clear_data
 for j in "${JOURNEYS[@]}"; do
+  CUR_JOURNEY="$j"
   # E2E_CLEAR_EACH=1: wipe app data before every journey (reproduces
   # "first launch right after a data clear", e.g. E2E_JOURNEYS repeated).
   if [[ "${E2E_CLEAR_EACH:-0}" == "1" ]]; then clear_data; fi
@@ -123,7 +231,7 @@ for j in "${JOURNEYS[@]}"; do
   verdict=""
   done_actions=0
   while (( $(date +%s) - start < TIMEOUT_S )); do
-    actions=( $(logs | grep -oE "LEGEND_E2E ACTION [a-z]+" | awk '{print $3}' | tr -d '\r' || true) )
+    actions=( $(logs | grep -oE "LEGEND_E2E ACTION [a-z_]+" | awk '{print $3}' | tr -d '\r' || true) )
     while (( done_actions < ${#actions[@]} )); do
       do_action "${actions[$done_actions]}"
       done_actions=$((done_actions + 1))

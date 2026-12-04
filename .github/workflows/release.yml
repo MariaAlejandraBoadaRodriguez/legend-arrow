@@ -7,8 +7,11 @@ name: Release AAB
 #   ANDROID_UPLOAD_KEYSTORE_BASE64    base64 of the .jks upload keystore
 #   ANDROID_UPLOAD_KEYSTORE_PASSWORD  keystore password (= key password, PKCS12)
 #   ANDROID_UPLOAD_KEY_ALIAS          key alias, e.g. "upload"
-# Optional, only for ads: "with-ads":
-#   ADS_RELEASE_JSON                  contents of ads_release.json (AdMob ids)
+# Only for ads: "with-ads" (0.3.0, D-57/D-65), repository VARIABLES (not
+# secrets; the IDs ship inside the app), validated by
+# scripts/write_ads_config.sh, which fails if any is missing or a test ID:
+#   ADMOB_APP_ID, ADMOB_REWARDED_HINT_UNIT_ID, ADMOB_INTERSTITIAL_UNIT_ID,
+#   ADMOB_CONSENT_MESSAGES_PUBLISHED=true
 #
 # The keystore is decoded to the runner's temp dir, used once and deleted.
 # It is never written to the workspace, committed, logged or uploaded.
@@ -17,14 +20,14 @@ on:
   workflow_dispatch:
     inputs:
       ads:
-        description: "without-ads: no ads SDK in the build (no AdMob account needed). with-ads: needs ADS_RELEASE_JSON."
+        description: "with-ads (0.3.0+): AdMob from the ADMOB_* repository variables. without-ads: no ads SDK in the build."
         type: choice
-        options: [without-ads, with-ads]
-        default: without-ads
+        options: [with-ads, without-ads]
+        default: with-ads
       version_code:
         description: "Expected versionCode (must match export_presets.cfg)"
         type: string
-        default: "4"
+        default: "5"
 
 permissions:
   contents: read
@@ -52,15 +55,11 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
           KS_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-          ADS_JSON: ${{ secrets.ADS_RELEASE_JSON }}
         run: |
           missing=0
           for v in KS_B64 KS_PASS KS_ALIAS; do
             if [ -z "${!v}" ]; then echo "::error::secret for $v is not set (see docs/RELEASE.md)"; missing=1; fi
           done
-          if [ "${{ inputs.ads }}" = "with-ads" ] && [ -z "$ADS_JSON" ]; then
-            echo "::error::ads: with-ads needs the ADS_RELEASE_JSON secret"; missing=1
-          fi
           exit $missing
 
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -113,13 +112,14 @@ jobs:
             || { echo "::error::keystore, password or alias do not match"; exit 1; }
           echo "upload keystore decoded and verified"
 
-      - name: Write ads_release.json (with-ads only)
+      - name: Write ads_release.json from repository variables (with-ads only)
         if: inputs.ads == 'with-ads'
         env:
-          ADS_JSON: ${{ secrets.ADS_RELEASE_JSON }}
-        run: |
-          umask 077
-          printf '%s' "$ADS_JSON" > ads_release.json
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_REWARDED_HINT_UNIT_ID: ${{ vars.ADMOB_REWARDED_HINT_UNIT_ID }}
+          ADMOB_INTERSTITIAL_UNIT_ID: ${{ vars.ADMOB_INTERSTITIAL_UNIT_ID }}
+          ADMOB_CONSENT_MESSAGES_PUBLISHED: ${{ vars.ADMOB_CONSENT_MESSAGES_PUBLISHED }}
+        run: scripts/write_ads_config.sh
 
       - name: Export, sign and validate the AAB
         env:

@@ -1,6 +1,6 @@
 # Ads and privacy
 
-> **0.3.0 supersedes the audience, AD_ID and interstitial rules below** (D-58…D-62): 13+ only, no child-directed/under-age tags, `AD_ID` kept, interstitials enabled with caps, max rating PG. Current plan: `docs/ADS_V0_3.md`.
+> **0.3.0 supersedes the audience, AD_ID, rating and interstitial rules below** (D-58…D-65): 13+ only, no child-directed/under-age tags, `AD_ID` kept, max ad content rating **T**, an interstitial after every 4 first-time dragons (Continue on the dragon page or Results → Next, ≥ 180 s apart, not in the first 120 s), test IDs in `config/ads_test_ids.json` (debug only), release IDs from the `ADMOB_*` repository variables via `scripts/write_ads_config.sh`. Current plan and tests: `docs/ADS_V0_3.md`. The rest of this page describes 0.1–0.2.
 
 Legend Arrow is for a mixed audience (children and adults). There is no account, no age screen and no backend. **Every player gets the restrictive child/unknown treatment.** Ads only add optional hints; the whole campaign is earnable offline without ads.
 

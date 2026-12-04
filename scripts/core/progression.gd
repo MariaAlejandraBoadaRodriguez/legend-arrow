@@ -101,6 +101,9 @@ func complete_level(level_id: String) -> Dictionary:
 		data.transactions[unlock_tx] = true
 		data.creatures[cid] = {"unlocked": true, "awakening_seen": false}
 		result.unlocked_creature = cid
+		# Interstitial cadence (D-63): only a dragon's FIRST completion counts,
+		# inside the same transaction, so a replay can never count.
+		set_ad_dragons_since_interstitial(ad_dragons_since_interstitial() + 1)
 	return result
 
 
@@ -208,3 +211,18 @@ func grant_ad_hint(presentation_id: String) -> bool:
 	data.ad_receipts[presentation_id] = true
 	data.hints.ad_entitlements += 1
 	return true
+
+
+## First-time dragon completions since the last interstitial (D-63).
+func ad_dragons_since_interstitial() -> int:
+	return int(data.get("ads", {}).get("dragons_since_interstitial", 0))
+
+
+func reset_ad_dragon_counter() -> void:
+	set_ad_dragons_since_interstitial(0)
+
+
+func set_ad_dragons_since_interstitial(n: int) -> void:
+	if typeof(data.get("ads")) != TYPE_DICTIONARY:
+		data.ads = {}
+	data.ads.dragons_since_interstitial = n

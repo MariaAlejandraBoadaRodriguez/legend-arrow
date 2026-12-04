@@ -34,6 +34,10 @@ var boot_result: Dictionary = {}
 var booted := false
 var ad_fullscreen := false    # a full-screen ad is showing (timers hold)
 var force_mock_ads := false   # set by Main for on-device E2E runs (before boot)
+## Debug builds only (set by Main for the real-SDK E2E journeys, before boot):
+## UMP debug geography "EEA" / "OTHER" / "US_STATE" and a clean consent state.
+var ads_debug_geography := ""
+var ads_reset_consent := false
 
 var _host: Control            # where screens are mounted (set by main scene)
 var _current: Control
@@ -84,7 +88,11 @@ func _default_ad_provider() -> AdProvider:
 ## Rebuilds the ad layer around a provider (boot, tests). Consent is requested
 ## in the background; nothing waits for it.
 func set_ad_provider(provider: AdProvider) -> void:
-	ads = AdService.new(provider, AdConfig.load_for_build(OS.is_debug_build()), progression, events)
+	var config := AdConfig.load_for_build(OS.is_debug_build())
+	if config.is_test and OS.is_debug_build():
+		config.debug_geography = ads_debug_geography
+		config.reset_consent = ads_reset_consent
+	ads = AdService.new(provider, config, progression, events)
 	ads.persist = persist
 	ads.fullscreen_started.connect(_on_ad_fullscreen_started)
 	ads.fullscreen_ended.connect(_on_ad_fullscreen_ended)

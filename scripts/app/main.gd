@@ -17,13 +17,19 @@ func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
 	Game.set_host(host)
-	# Decide E2E mode before boot so the real ads SDK is never started in a
-	# test run (brief §5: CI never contacts ad services).
+	# Decide E2E mode before boot. Journeys use the mock SDK, except the
+	# "ads_real_*" journeys (0.3.0, D-65), which run Google's SDK in a debug
+	# build with Google's official TEST IDs only.
 	var e2e_journey := DeviceE2E.requested_journey()
 	var e2e: DeviceE2E = null
 	if e2e_journey != "":
 		e2e = DeviceE2E.new(e2e_journey)
-		Game.force_mock_ads = true
+		# Real-SDK journeys (0.3.0, "ads_real_*"): Google's TEST IDs only
+		# (debug build), consent region forced through UMP debug settings.
+		var geo := DeviceE2E.real_ads_geography(e2e_journey)
+		Game.force_mock_ads = geo == ""
+		Game.ads_debug_geography = geo
+		Game.ads_reset_consent = geo != ""
 	var result := Game.boot() if not Game.booted else Game.boot_result
 	if e2e != null:
 		e2e.mock = Game.ads.provider as MockAdProvider

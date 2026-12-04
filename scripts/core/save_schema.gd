@@ -32,6 +32,7 @@ static func defaults() -> Dictionary:
 		"in_progress": {},       # PuzzleSession.to_dict() of the unfinished level, or {}
 		"hints": {"free_used": {}, "ad_entitlements": 0},
 		"ad_receipts": {},       # presentation id -> true (M3)
+		"ads": {"dragons_since_interstitial": 0},  # 0.3.0 interstitial cadence (D-63); missing in older saves -> 0
 		"tutorial_done": false,
 		"settings": default_settings(),
 	}
@@ -162,6 +163,9 @@ static func sanitize(d: Dictionary) -> Array[String]:
 	if typeof(hints.get("free_used")) != TYPE_DICTIONARY:
 		hints.free_used = {}
 	hints.ad_entitlements = maxi(0, int(hints.get("ad_entitlements", 0)))
+	var ads: Dictionary = d.ads
+	var since = ads.get("dragons_since_interstitial", 0)
+	ads.dragons_since_interstitial = clampi(int(since), 0, 1000000) if typeof(since) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(since)) else 0
 	var s: Dictionary = d.settings
 	for key in OBSOLETE_SETTINGS:
 		s.erase(key)

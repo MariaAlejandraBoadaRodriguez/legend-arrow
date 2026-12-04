@@ -7,7 +7,9 @@
 #   Signed release without ads (no AdMob account yet): upload key in env,
 #   ads plugin and Google SDKs left out of the build, no ads_release.json:
 #     scripts/export_release.sh --no-ads
-#   CI rehearsal (never uploaded): throwaway key, test ads config, ads disabled:
+#   CI rehearsal (never uploaded): throwaway key; with ads it uses the same
+#   ads_release.json as a release, written from the owner's repository
+#   variables by scripts/write_ads_config.sh (D-65):
 #     scripts/export_release.sh --rehearsal [--no-ads]
 #
 # EXPECT_VERSION_CODE (optional) makes the run fail unless the bundle carries
@@ -42,9 +44,12 @@ mkdir -p "$OUT_DIR"
 # Templates + editor settings + debug keystore are shared with the debug export.
 SKIP_DEBUG_EXPORT=1 "$ROOT/scripts/export_android.sh" >/dev/null
 
+if (( NO_ADS )); then
+  [[ ! -f "$ROOT/ads_release.json" ]] || { echo "!! --no-ads build must not have ads_release.json" >&2; exit 1; }
+else
+  [[ -f "$ROOT/ads_release.json" ]] || { echo "!! ads_release.json missing: run scripts/write_ads_config.sh (ADMOB_* variables); use --no-ads for a build without ads" >&2; exit 1; }
+fi
 if (( REHEARSAL )); then
-  (( NO_ADS )) || export LEGEND_RELEASE_REHEARSAL=1
-  [[ ! -f "$ROOT/ads_release.json" ]] || { echo "!! rehearsal must not use ads_release.json" >&2; exit 1; }
   KEY="$ROOT/build/rehearsal-upload.keystore"   # throwaway, regenerated per run
   rm -f "$KEY"
   PASS="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
@@ -58,9 +63,6 @@ else
   : "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?}"
   : "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?}"
   [[ -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ]] || { echo "!! keystore file not found" >&2; exit 1; }
-  if (( ! NO_ADS )); then
-    [[ -f "$ROOT/ads_release.json" ]] || { echo "!! ads_release.json missing (docs/ADS_AND_PRIVACY.md); use --no-ads for a build without ads" >&2; exit 1; }
-  fi
 fi
 
 rm -f "$AAB"
@@ -100,8 +102,23 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
   if (( NO_ADS )); then
     check "no AdMob app id in manifest (ads not included)" '! grep -q "com.google.android.gms.ads.APPLICATION_ID" <<<"$manifest"'
     check "no Google Mobile Ads / LegendAds code packaged" '! unzip -p "$AAB" "base/dex/*.dex" 2>/dev/null | grep -aqE "com/google/android/gms/ads/MobileAds|LegendAdsPlugin"'
-  elif (( ! REHEARSAL )); then
-    check "release AdMob app id is not a Google test id" '! grep -q "ca-app-pub-3940256099942544" <<<"$manifest"'
+  else
+    # 0.3.0 with-ads (D-65): the owner's IDs in, Google's test IDs out.
+    rel_app="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["app_id"])' "$ROOT/ads_release.json")"
+    rel_units="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["rewarded_unit"]); print(d["interstitial_unit"])' "$ROOT/ads_release.json")"
+    man_app="$(grep -oE 'com.google.android.gms.ads.APPLICATION_ID"[^>]*android:value="[^"]+"' <<<"$manifest" | sed -E 's/.*android:value="([^"]+)"/\1/' | head -1)"
+    check "manifest AdMob app id is the owner's (publisher pub-1886828914694492, from ads_release.json)" \
+      '[[ -n "$man_app" && "$man_app" == "$rel_app" && "$man_app" == ca-app-pub-1886828914694492~* ]]'
+    entries="$(unzip -Z1 "$AAB")"
+    check "ads_release.json packaged (base/assets)" 'grep -qx "base/assets/ads_release.json" <<<"$entries"'
+    check "test-ID file NOT packaged (config/ads_test_ids.json)" '! grep -q "ads_test_ids.json" <<<"$entries"'
+    # Every entry, uncompressed: a positive control first (the real unit IDs
+    # must be found, proving the scan reads asset contents), then no test ID.
+    aab_text="$(unzip -p "$AAB" | LC_ALL=C grep -aoE 'ca-app-pub-[0-9]{16}[~/][0-9]+' | sort -u || true)"
+    check "scan finds the owner's 2 ad unit IDs in the bundle (scan works)" \
+      '[[ "$(grep -cxF -f <(echo "$rel_units") <<<"$aab_text")" == 2 ]]'
+    check "NO Google test app/unit ID anywhere in the bundle" '! grep -qE "^ca-app-pub-3940256099942544[~/]" <<<"$aab_text"'
+    check "only the owner's publisher in the bundle" '! grep -vqE "^ca-app-pub-1886828914694492[~/]" <<<"$aab_text"'
   fi
   check "targetSdk >= 35 (Play requirement)" '[[ -n "$target" && "$target" -ge 35 ]]'
   check "release build is not debuggable" '! grep -q "android:debuggable=\"true\"" <<<"$manifest"'
