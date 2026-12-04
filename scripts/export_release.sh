@@ -111,7 +111,8 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
       '[[ -n "$man_app" && "$man_app" == "$rel_app" && "$man_app" == ca-app-pub-1886828914694492~* ]]'
     entries="$(unzip -Z1 "$AAB")"
     echo "ads config entries: $(grep -E 'ads_release|ads_test_ids' <<<"$entries" | tr '\n' ' ')"
-    check "ads_release.json packaged (assets)" 'grep -qE "^base/assets/(.*/)?ads_release\.json$" <<<"$entries"'
+    # Godot packs game files in the install-time asset pack (run 47283231582).
+    check "ads_release.json packaged (install-time asset pack)" 'grep -qx "assetPackInstallTime/assets/ads_release.json" <<<"$entries"'
     check "test-ID file NOT packaged (config/ads_test_ids.json)" '! grep -q "ads_test_ids.json" <<<"$entries"'
     # Every entry, uncompressed (tools/scan_ad_ids.py): a positive control
     # first (both real unit IDs found = the scan reads asset contents), then
@@ -130,7 +131,20 @@ PY
 )"
     check "scan finds the owner's 2 ad unit IDs in the bundle (scan works)" '[[ "$found_units" == 2 ]]'
     check "NO Google test app/unit ID anywhere in the bundle" '! grep -qE "ca-app-pub-3940256099942544[~/]" <<<"$scan"'
-    check "no other publisher's app/unit ID in the bundle" '! cut -f2 <<<"$scan" | grep -v "^OWNER:" | grep -q .'
+    # The only other ID allowed: Google's all-zero placeholder, only in dex
+    # code, and only if the Google Mobile Ads / UMP library in this build's
+    # Gradle cache provably contains it (run 47283231582 found it in
+    # classes.dex). Anything else, anywhere, fails.
+    PLACEHOLDER="ca-app-pub-0000000000000000~0000000000"
+    others="$(grep -v $'\tOWNER:' <<<"$scan" | grep . || true)"
+    unexplained="$(grep -vE "^base/dex/classes[0-9]*\.dex"$'\t'"$PLACEHOLDER\$" <<<"$others" | grep . || true)"
+    if grep -q "$PLACEHOLDER" <<<"$others"; then
+      src="$(python3 "$ROOT/tools/find_in_gradle_aars.py" "$PLACEHOLDER" || true)"
+      echo "all-zero placeholder app id found in: ${src:-NO Google library in the Gradle cache}"
+      [[ -n "$src" ]] || unexplained+=$'\n'"placeholder not traced to a Google library"
+    fi
+    [[ -z "$unexplained" ]] || { echo "unexplained AdMob IDs:"; sed 's/^/  /' <<<"$unexplained"; }
+    check "no other publisher's app/unit ID in the bundle (Google SDK's all-zero placeholder traced and allowed)" '[[ -z "$unexplained" ]]'
   fi
   check "targetSdk >= 35 (Play requirement)" '[[ -n "$target" && "$target" -ge 35 ]]'
   check "release build is not debuggable" '! grep -q "android:debuggable=\"true\"" <<<"$manifest"'
@@ -154,7 +168,10 @@ PY
   files="$(unzip -l "$AAB" | awk '{print $4}')"
   check "arm64-v8a native libs" 'grep -q "^base/lib/arm64-v8a/.*\.so$" <<<"$files"'
   check "armeabi-v7a native libs (32-bit phones)" 'grep -q "^base/lib/armeabi-v7a/.*\.so$" <<<"$files"'
-  check "no tests/tools/docs packaged" '! grep -qE "^base/assets/(tests|tools|docs|addons/gut)/" <<<"$files"'
+  # Game files live in the install-time asset pack, not base/assets (run
+  # 47283231582); check both, and that the pack exists so this can't pass empty.
+  check "game files in the install-time asset pack (>= 100 files)" '(( $(grep -c "^assetPackInstallTime/assets/." <<<"$files") >= 100 ))'
+  check "no tests/tools/docs packaged" '! grep -qE "^(base|assetPackInstallTime)/assets/(tests|tools|docs|addons/gut)/" <<<"$files"'
   # Universal APK from the bundle -> same identity / 16 KB / signature checks.
   rm -rf "$OUT_DIR/universal"
   mkdir -p "$OUT_DIR/universal"
