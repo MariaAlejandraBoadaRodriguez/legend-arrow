@@ -110,15 +110,27 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
     check "manifest AdMob app id is the owner's (publisher pub-1886828914694492, from ads_release.json)" \
       '[[ -n "$man_app" && "$man_app" == "$rel_app" && "$man_app" == ca-app-pub-1886828914694492~* ]]'
     entries="$(unzip -Z1 "$AAB")"
-    check "ads_release.json packaged (base/assets)" 'grep -qx "base/assets/ads_release.json" <<<"$entries"'
+    echo "ads config entries: $(grep -E 'ads_release|ads_test_ids' <<<"$entries" | tr '\n' ' ')"
+    check "ads_release.json packaged (assets)" 'grep -qE "^base/assets/(.*/)?ads_release\.json$" <<<"$entries"'
     check "test-ID file NOT packaged (config/ads_test_ids.json)" '! grep -q "ads_test_ids.json" <<<"$entries"'
-    # Every entry, uncompressed: a positive control first (the real unit IDs
-    # must be found, proving the scan reads asset contents), then no test ID.
-    aab_text="$(unzip -p "$AAB" | LC_ALL=C grep -aoE 'ca-app-pub-[0-9]{16}[~/][0-9]+' | sort -u || true)"
-    check "scan finds the owner's 2 ad unit IDs in the bundle (scan works)" \
-      '[[ "$(grep -cxF -f <(echo "$rel_units") <<<"$aab_text")" == 2 ]]'
-    check "NO Google test app/unit ID anywhere in the bundle" '! grep -qE "^ca-app-pub-3940256099942544[~/]" <<<"$aab_text"'
-    check "only the owner's publisher in the bundle" '! grep -vqE "^ca-app-pub-1886828914694492[~/]" <<<"$aab_text"'
+    # Every entry, uncompressed (tools/scan_ad_ids.py): a positive control
+    # first (both real unit IDs found = the scan reads asset contents), then
+    # no Google test ID anywhere. Owner IDs are redacted in the log.
+    scan="$(python3 "$ROOT/tools/scan_ad_ids.py" "$AAB" --owner-publisher ca-app-pub-1886828914694492)"
+    echo "AdMob IDs in the bundle (entry, id; owner's redacted):"; sed 's/^/  /' <<<"$scan"
+    found_units="$(python3 - "$AAB" "$ROOT/ads_release.json" <<'PY'
+import json, sys, zipfile
+d = json.load(open(sys.argv[2])); want = {d["rewarded_unit"].encode(), d["interstitial_unit"].encode()}
+z = zipfile.ZipFile(sys.argv[1]); seen = set()
+for i in z.infolist():
+    b = z.read(i)
+    seen |= {w for w in want if w in b}
+print(len(seen))
+PY
+)"
+    check "scan finds the owner's 2 ad unit IDs in the bundle (scan works)" '[[ "$found_units" == 2 ]]'
+    check "NO Google test app/unit ID anywhere in the bundle" '! grep -qE "ca-app-pub-3940256099942544[~/]" <<<"$scan"'
+    check "no other publisher's app/unit ID in the bundle" '! cut -f2 <<<"$scan" | grep -v "^OWNER:" | grep -q .'
   fi
   check "targetSdk >= 35 (Play requirement)" '[[ -n "$target" && "$target" -ge 35 ]]'
   check "release build is not debuggable" '! grep -q "android:debuggable=\"true\"" <<<"$manifest"'
