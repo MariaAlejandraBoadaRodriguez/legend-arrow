@@ -1,6 +1,6 @@
 # Release checklist — Legend Arrow 0.3.0 (versionCode 5), real AdMob ads
 
-> **Status: NOT READY — conditional on item 11.** Item 4 FAILS on the API 36 tablet emulator; the owner accepted it as an exception (D-67). Item 11 (owner's Lenovo tablet) is BLOCKED. **Do not build the release AAB** until item 11 is PASS. Details: `QA_REPORT.md`. Evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
+> **Status: NOT READY — conditional on item 11.** Item 4 FAILS on the API 36 tablet emulator; the owner accepted it as an exception (D-67). Item 11 (owner's Lenovo tablet) is BLOCKED. **Do not build the release AAB** until item 11 is PASS. Details: `QA_REPORT.md`. Latest evidence: runs 47397917102 / 47397907443 on `57e83a1` (API 26 + 34 green, API 36 No fill only). Earlier evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
 
 | # | Item | Status | Evidence |
 |---|---|---|---|

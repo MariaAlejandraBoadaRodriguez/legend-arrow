@@ -56,6 +56,14 @@ API 36 tablet emulator: Google's ad servers returned **No fill** for every test-
 ### Owner decision on the open gate (D-67)
 Owner chose **(a)** on 2026-12-04: the API 26, API 34 and API 34 tablet-size real-ad passes are accepted in place of API 36. The API 36 job stays in CI and its rows above stay **FAIL**. **Release is conditional on the owner's Lenovo tablet check** (`docs/DEVICE_TEST.md` part C): BLOCKED until she sends results.
 
+### Latest evidence: `57e83a1` (harness fixes, D-68)
+[PR run 47397917102](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47397917102) and [push run 47397907443](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47397907443), same commit, both complete:
+- API 26 / P1: **32/32 PASS** in each run (13 journeys, smoke, cadence, all 6 `ads_real_*`, 6× fresh install repeat). The `ads_real_consent_eea_decline` host-action bug is fixed.
+- API 34 / P3: **28/28 PASS** in each run, incl. real rewarded + interstitial at tablet size (1600×2560, 320 dpi). The install-broadcast kill did not recur ("package broadcasts: idle" before the first launch).
+- API 36 / P6: 23 PASS (all journeys, cadence, all 4 consent journeys); `ads_real_rewarded` and `ads_real_interstitial` **FAIL — Google "No fill"** in both runs (owner-accepted exception, D-67). The one "ad filled but not closed" result (run 47321914322) has not recurred; the stuck-ad diagnostics stay in place.
+- All other jobs green (Godot tests, Kotlin plugin, desktop E2E, screen matrix, export + both AAB rehearsals).
+- Debug APK for the owner's tablet check: [artifact legend-arrow-debug-apk of run 47397917102](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47397917102/artifacts/15875738499) (test ad IDs; expires 2027-03-04).
+
 ### Runs on the PR head `f59729a` (docs-only commit; same app code as `8915a38`)
 - [PR run 47321914322](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47321914322): all jobs green except API 36 / P6. On API 36 Google **filled** this time: the rewarded test ad played and the reward was granted (`reward_state=REWARDED`), but the ad was still on screen after 170 s and the harness could not close it (`ad_finish -> stuck`); the interstitial journey failed the same way. **FAIL, cause not yet known** — this is not "No fill". Diagnostics added (screen labels, focus, screenshot on `stuck`). The owner's tablet check includes closing both ads by hand.
 - [Push run 47321879608](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47321879608), same commit: API 26 `ads_real_consent_eea_decline` **FAIL** — the host's `consent_accept` action (reopened privacy-options form) never returned, no log line; the same journey PASSED on API 26 in the PR run and in 47316426792. Intermittent; host calls to `uiautomator` are now time-bounded and logged. API 36: No fill again. API 34: green.
