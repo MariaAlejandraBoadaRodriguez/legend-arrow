@@ -4,6 +4,7 @@
     ui_find.py dump.xml REGEX [REGEX ...]
     ui_find.py dump.xml --list      (all labels, "[c]" = clickable; diagnostics)
     ui_find.py dump.xml --focused   (label of the focused node)
+    ui_find.py dump.xml --has REGEX...  (exit 0 if any label matches, any bounds)
 
 Each REGEX is tried in order (case-insensitive, full match against the
 node's text, then content-desc, then the last part of its resource-id).
@@ -51,6 +52,15 @@ def listing(ns):
 
 
 def main(argv):
+    if len(argv) >= 4 and argv[2] == "--has":
+        # Exit 0 if a node's text/content-desc fully matches a REGEX, whatever
+        # its bounds (the button exists even if it cannot be located).
+        rxs = [re.compile(p, re.IGNORECASE) for p in argv[3:]]
+        for n in nodes(argv[1]):
+            for label in (n.get("text"), n.get("content-desc")):
+                if any(rx.fullmatch((label or "").strip()) for rx in rxs):
+                    return 0
+        return 1
     if len(argv) == 3 and argv[2] == "--focused":
         # Label of the node with input focus ("" if none): keyboard fallback
         # when a WebView reports unusable bounds.

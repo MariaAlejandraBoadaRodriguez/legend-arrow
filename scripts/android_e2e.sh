@@ -103,7 +103,7 @@ form_gone() {
   local -n pats="$1"; local n out=""
   for n in 1 2 3; do
     sleep 4
-    if ui_dump && ui_find "${pats[@]}" >/dev/null; then
+    if ui_dump && ui_find --has "${pats[@]}"; then
       echo "consent form still open after tap $n (screen $(adb shell wm size | tr -d '\r' | tail -1)): $(ui_find --list)" >&2
       if (( n < 3 )); then
         # The button may sit below the visible part of the WebView (run
@@ -134,11 +134,11 @@ nudge() {
 # key_press PATTERN... -> prints the label pressed | returns 1
 key_press() {
   local n f
-  for n in $(seq 1 20); do
+  for n in $(seq 1 10); do
     adb shell input keyevent KEYCODE_TAB
     sleep 0.5
     ui_dump || continue
-    f="$(python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" --focused)" || continue
+    f="$(ui_find --focused)" || continue
     local p
     for p in "$@"; do
       if python3 -c 'import re,sys; sys.exit(0 if re.fullmatch(sys.argv[1], sys.argv[2], re.I) else 1)' "$p" "$f"; then
@@ -152,39 +152,39 @@ key_press() {
 }
 
 consent_answer() {   # consent_answer accept|decline -> "tapped:<label>" | "notfound"
-  local end=$(( $(date +%s) + 90 )) lbl tries=0
+  local end=$(( $(date +%s) + 120 )) lbl tries=0 pats name
+  if [[ "$1" == accept ]]; then pats=("${CONSENT_ACCEPT[@]}"); name=CONSENT_ACCEPT; else pats=("${CONSENT_DECLINE[@]}"); name=CONSENT_DECLINE; fi
   while (( $(date +%s) < end )); do
     tries=$((tries + 1))
     (( tries % 3 == 0 )) && { nudge; sleep 1; }
-    # Labels visible but never locatable (3 reads): use the keyboard.
-    if (( tries >= 4 )) && ui_dump && python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" --list | grep -qE "(^| )(Consent|Do not consent) "; then
-      local pats; [[ "$1" == accept ]] && pats=("${CONSENT_ACCEPT[@]}") || pats=("${CONSENT_DECLINE[@]}")
-      if lbl="$(key_press "${pats[@]}")"; then
-        sleep 4
-        if ui_dump && python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" --list | grep -qE "(^| )(Consent|Do not consent) "; then
-          echo "consent form still open after $lbl: $(ui_find --list)" >&2
-          echo "tapped:$lbl>still_open"; return
-        fi
-        echo "tapped:$lbl"; return
-      fi
-      echo "keyboard fallback: no focusable consent button; focused nodes never matched" >&2
-    fi
     if ui_dump; then
-      if [[ "$1" == accept ]]; then
-        lbl="$(ui_tap "${CONSENT_ACCEPT[@]}")" && { echo "tapped:$lbl$(form_gone CONSENT_ACCEPT)"; return; }
-      else
-        lbl="$(ui_tap "${CONSENT_DECLINE[@]}")" && { echo "tapped:$lbl$(form_gone CONSENT_DECLINE)"; return; }
-        if lbl="$(ui_tap "${CONSENT_MANAGE[@]}")"; then
-          sleep 3
-          local end2=$(( $(date +%s) + 30 )) c
-          while (( $(date +%s) < end2 )); do
-            ui_dump && c="$(ui_tap "${CONSENT_CONFIRM[@]}")" && { sleep 3; echo "tapped:$lbl>$c"; return; }
-            sleep 2
-          done
+      # 1. The button has usable bounds: tap it, confirm the form closed.
+      lbl="$(ui_tap "${pats[@]}")" && { echo "tapped:$lbl$(form_gone "$name")"; return; }
+      # 2. The button is there but cannot be located (degenerate bounds on
+      #    the privacy-options form, runs 47300756262/47305566955): keyboard.
+      if ui_find --has "${pats[@]}"; then
+        if lbl="$(key_press "${pats[@]}")"; then
+          sleep 4
+          if ui_dump && ui_find --has "${pats[@]}"; then
+            echo "consent form still open after $lbl: $(ui_find --list)" >&2
+            echo "tapped:$lbl>still_open"; return
+          fi
+          echo "tapped:$lbl"; return
         fi
+        echo "keyboard fallback: focus never reached ${pats[0]}" >&2
+      # 3. Decline only when the form has no direct decline button at all:
+      #    Manage options -> Confirm choices (never when 2. applies: run
+      #    47310806563 opened Manage options by mistake).
+      elif [[ "$1" == decline ]] && lbl="$(ui_tap "${CONSENT_MANAGE[@]}")"; then
+        sleep 3
+        local end2=$(( $(date +%s) + 30 )) c
+        while (( $(date +%s) < end2 )); do
+          ui_dump && c="$(ui_tap "${CONSENT_CONFIRM[@]}")" && { sleep 3; echo "tapped:$lbl>$c"; return; }
+          sleep 2
+        done
       fi
     fi
-    sleep 3
+    sleep 2
   done
   ui_dump && echo "consent_answer $1: no button found; on screen: $(ui_find --list); focus: $(focused | tr '\n' ' ')" >&2
   echo "notfound"
