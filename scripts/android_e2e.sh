@@ -27,6 +27,14 @@ if [[ -n "${E2E_WM_DENSITY:-}" ]]; then adb shell wm density "$E2E_WM_DENSITY"; 
 adb shell wm size | sed 's/^/display: /'
 adb shell wm density | sed 's/^/density: /'
 adb install -r -g "$APK" >/dev/null
+# Let the install's package broadcasts finish before the first launch: on
+# API 34 "package added" arrived 23 s after `adb install` returned and killed
+# the running game in fresh_install (run 47392667764). Best effort on images
+# without these commands (API 26); the result is logged.
+timeout 120 adb shell am wait-for-broadcast-idle >/dev/null 2>&1 && echo "package broadcasts: idle" || echo "package broadcasts: wait not supported or timed out"
+# Larger log buffer so a journey's lines are less likely to be evicted
+# (best effort: not every image accepts it; the action loop does not rely on it).
+adb logcat -G 16M >/dev/null 2>&1 && echo "logcat buffer: 16M" || echo "logcat buffer: default (resize refused)"
 ACTIVITY="$(adb shell cmd package resolve-activity --brief "$PKG" | tr -d '\r' | tail -1)"
 echo "launch activity: $ACTIVITY"
 [[ "$ACTIVITY" == "$PKG/"* ]] || { echo "android_e2e: launcher activity not found" >&2; exit 1; }
@@ -318,13 +326,18 @@ for j in "${JOURNEYS[@]}"; do
   mark_log
   retry adb shell am start -W -n "$ACTIVITY" >/dev/null
   verdict=""
-  done_actions=0
+  # Each request is keyed by its whole logcat line (time, pid, tid, text),
+  # not by its position: on API 26 the small log buffer dropped the first
+  # request of ads_real_consent_eea_decline, the second one moved to
+  # position 0 and was taken as already done, so it never ran (runs
+  # 47321879608, 47392677044).
+  declare -A done_lines=()
   while (( $(date +%s) - start < TIMEOUT_S )); do
-    actions=( $(logs | grep -oE "LEGEND_E2E ACTION [a-z_]+" | awk '{print $3}' | tr -d '\r' || true) )
-    while (( done_actions < ${#actions[@]} )); do
-      do_action "${actions[$done_actions]}"
-      done_actions=$((done_actions + 1))
-    done
+    while IFS= read -r line; do
+      [[ -n "$line" && -z "${done_lines[$line]:-}" ]] || continue
+      done_lines[$line]=1
+      do_action "$(grep -oE "LEGEND_E2E ACTION [a-z_]+" <<<"$line" | awk '{print $3}')"  </dev/null   # adb would eat the loop input
+    done < <(logs | grep -E "LEGEND_E2E ACTION [a-z_]+" | tr -d '\r' || true)
     verdict="$(logs | grep -oE "LEGEND_E2E (PASS|FAIL) $j.*" | head -1 | tr -d '\r' || true)"
     [[ -n "$verdict" ]] && break
     if (( $(date +%s) - start > 60 )) && app_dead; then
