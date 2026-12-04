@@ -1210,17 +1210,20 @@ func ads_real_interstitial() -> void:
 func cadence_a() -> void:
 	if not await _setup_tutorial_done(): return
 	Game.ads.interstitials.launched_at = -1000.0   # launch gate: unit tests + ads_real_interstitial
-	var i := 0
-	for l in ["forest_drake", "fern_wyrmling", "mossback_drake"]:
-		i += 1
-		if not await _open_level(l): return
+	# Continue on a fresh dragon's page opens the next puzzle itself (run
+	# 47284444469: the journey must not go back to Home between dragons).
+	var order := ["forest_drake", "fern_wyrmling", "mossback_drake", "thornclaw_whelp"]
+	if not await _open_level(order[0]): return
+	for i in 3:
+		var l: String = order[i]
 		if not await solve_current(l): return
 		if not await wait_screen("level_complete"): return
 		if not await _to_dragon_page(): return
 		if not await tap("ContinueButton"): return
-		await seconds(0.5)
-		if not check(mock.count("show_interstitial") == 0, "no interstitial after first-time dragon %d" % i): return
-		if not check(Game.progression.ad_dragons_since_interstitial() == i, "counter %d" % i): return
+		if not await wait_screen("puzzle"): return
+		if not check(Game.current_screen().level_id == order[i + 1], "Continue opened the next puzzle %s (got %s)" % [order[i + 1], Game.current_screen().level_id]): return
+		if not check(mock.count("show_interstitial") == 0, "no interstitial after first-time dragon %d" % (i + 1)): return
+		if not check(Game.progression.ad_dragons_since_interstitial() == i + 1, "counter %d" % (i + 1)): return
 	# Replays (Retry from results, Results -> Next) never count.
 	Game.reset_to("home")
 	Game.go("puzzle", {"level_id": "forest_drake"})
