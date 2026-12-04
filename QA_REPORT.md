@@ -130,7 +130,7 @@ Both AAB rehearsals: with ads (throwaway key, test ads config) and without ads (
 | 16 KB page size (ELF segments + zip offsets) on the universal APK built from the bundle | PASS | PASS |
 | Not debuggable | PASS | PASS |
 | No AD_ID / Privacy Sandbox permissions | PASS | PASS |
-| **Merged-manifest permissions within the v0.1 baseline** (new check, `tools/permissions_allowlist.txt`) | PASS: INTERNET, ACCESS_NETWORK_STATE, VIBRATE, WAKE_LOCK, FOREGROUND_SERVICE | PASS: INTERNET, ACCESS_NETWORK_STATE, VIBRATE |
+| **Merged-manifest permissions within the v0.1 baseline** (new check, `tools/permissions_allowlist.txt`; exact-match lists from 0.3.0, D-57) | PASS: INTERNET, ACCESS_NETWORK_STATE, VIBRATE, WAKE_LOCK, FOREGROUND_SERVICE | PASS: INTERNET, ACCESS_NETWORK_STATE, VIBRATE |
 | No AdMob app id / ads code packaged | n/a | PASS |
 | Release refuses Google test ad IDs | PASS (unit tests + `export_release.sh` guard for real releases; the rehearsal uses test IDs by design) | n/a |
 | No keystores, keys or `ads_release.json` committed | PASS (`check_no_secrets`, CI `godot-tests`) | |

@@ -1,6 +1,17 @@
 # Progress
 
-_Last updated: 2026-11-21 (0.2.1 in progress: save hardening, storage-full message, manifest, release cache)_
+_Last updated: 2026-12-04 (0.3.0 phase 1: AdMob audit, plan, privacy page, Data Safety answers, exact permissions audit)_
+
+## 0.3.0 — real AdMob ads: phase 1 DONE, waiting for the owner
+Owner scope 2026-12-04 (D-55): AdMob only, no IAP. Production = 0.2.1 / vc 4, no ads. Branch `claude/beautiful-shannon-omax2t`.
+- Done: audit + proposed placements + AdMob units + GitHub variable names + open questions (`docs/ADS_V0_3.md`); D-55…D-57; `docs/privacy.html` rewritten for AdMob/UMP (effective 2026-12-04, 0.3.0+); `docs/store/DATA_SAFETY_ADS.md` (Ads, Advertising ID, Target audience, Data safety screens in order); exact-match permissions audit per mode (`tools/permissions_with_ads.txt`, `tools/permissions_no_ads.txt`, `export_release.sh`).
+- Verified locally: exact-match logic on 5 synthetic manifests (2 PASS, 3 expected FAIL); `bash -n scripts/export_release.sh`; `tools/check_english_only.py`; `scripts/check_no_secrets.sh`. The new audit has **NOT RUN** on a real AAB yet (Android builds are CI-only here): the next CI run on this branch exercises it.
+- Not verified: Google's data-disclosure and Families pages (blocked by this environment's network); the owner must compare `DATA_SAFETY_ADS.md` with them.
+- Owner to answer (`docs/ADS_V0_3.md` §5): interstitials for a child-directed audience?; Play target audience / AD_ID; EEA consent expectation. Then create the 2 ad units + publish UMP messages + set the 4 repository variables.
+- Phase 2 (only after the owner confirms): wire variables in `release.yml` with the fail rules of D-56, versionCode 5 / 0.3.0 in both presets, interstitial placement + caps, `PRIVACY_ADS` string, emulator E2E with test ads, with-ads release rehearsal, QA_REPORT + RELEASE_CHECKLIST.
+
+Next command: none until the owner replies; then `scripts/verify_all.sh`.
+
 
 ## 0.2.1 — in progress (versionCode 4)
 Owner scope (2026-11-21), nothing else: (1) save hardening from `save-hardening-experimental` (verified write, retry now + in the background, real full-storage CI check `scripts/enospc_check.sh`); (2) non-blocking "Storage full. Free up some space to save your progress." message (`StorageStatus`, `StorageBanner`, 10 MB threshold, D-52) with tests and screen 20 in the matrix; (3) `android.hardware.screen.portrait` not required + release check for required features (D-53); (4) release workflow Gradle cache fallback (D-54); (5) promo video files (docs only).

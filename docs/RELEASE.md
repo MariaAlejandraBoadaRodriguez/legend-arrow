@@ -1,5 +1,7 @@
 # Release procedure
 
+> **0.3.0 (ads), owner status 2026-12-04:** AdMob account, payments and tax info (Canada + US W-8BEN) done; publisher `pub-1886828914694492`; app linked to Play, AdMob app review pending; `app-ads.txt` live at `https://mariaalejandraboadarodriguez.github.io/app-ads.txt`; Play website `https://mariaalejandraboadarodriguez.github.io`. Next owner steps: `docs/ADS_V0_3.md` §3–5 (ad units, UMP messages, repository variables), then `docs/store/DATA_SAFETY_ADS.md`. The `ADS_RELEASE_JSON` secret below is replaced by repository variables in 0.3.0 (D-56).
+
 What CI produces automatically on every push and PR:
 - **Debug APK** (`legend-arrow-debug-apk`): debug-signed, uses Google test ad IDs, installs on any emulator or phone for testing.
 - **Release AAB rehearsals**: the real release pipeline (release export, bundletool validation, manifest/ABI/16 KB checks, expected versionCode, SHA-256), with ads and without ads, signed with a **throwaway key**. They prove the release build works. **Never upload them to Play**: their key is not your upload key.
