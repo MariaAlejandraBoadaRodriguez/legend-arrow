@@ -3,6 +3,7 @@
 
     ui_find.py dump.xml REGEX [REGEX ...]
     ui_find.py dump.xml --list      (all labels, "[c]" = clickable; diagnostics)
+    ui_find.py dump.xml --focused   (label of the focused node)
 
 Each REGEX is tried in order (case-insensitive, full match against the
 node's text, then content-desc, then the last part of its resource-id).
@@ -50,6 +51,16 @@ def listing(ns):
 
 
 def main(argv):
+    if len(argv) == 3 and argv[2] == "--focused":
+        # Label of the node with input focus ("" if none): keyboard fallback
+        # when a WebView reports unusable bounds.
+        for n in nodes(argv[1]):
+            if n.get("focused") == "true":
+                for label in (n.get("text"), n.get("content-desc")):
+                    if (label or "").strip():
+                        print(label.strip())
+                        return 0
+        return 1
     if len(argv) == 3 and argv[2] == "--list":
         print(" | ".join(listing(nodes(argv[1]))))
         return 0

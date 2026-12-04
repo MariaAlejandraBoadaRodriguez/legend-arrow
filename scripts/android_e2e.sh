@@ -128,11 +128,47 @@ nudge() {
   adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 2)) 300
 }
 
+# Keyboard fallback: Google's privacy-options form on API 26/34 exposes its
+# button labels but only degenerate bounds, even after scrolling (CI run
+# 47305566955). Tab until the focused node is the wanted button, then Enter.
+# key_press PATTERN... -> prints the label pressed | returns 1
+key_press() {
+  local n f
+  for n in $(seq 1 20); do
+    adb shell input keyevent KEYCODE_TAB
+    sleep 0.5
+    ui_dump || continue
+    f="$(python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" --focused)" || continue
+    local p
+    for p in "$@"; do
+      if python3 -c 'import re,sys; sys.exit(0 if re.fullmatch(sys.argv[1], sys.argv[2], re.I) else 1)' "$p" "$f"; then
+        adb shell input keyevent KEYCODE_ENTER
+        echo "key($(tr -cd 'A-Za-z0-9 ' <<<"$f"),tab$n)"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
 consent_answer() {   # consent_answer accept|decline -> "tapped:<label>" | "notfound"
   local end=$(( $(date +%s) + 90 )) lbl tries=0
   while (( $(date +%s) < end )); do
     tries=$((tries + 1))
     (( tries % 3 == 0 )) && { nudge; sleep 1; }
+    # Labels visible but never locatable (3 reads): use the keyboard.
+    if (( tries >= 4 )) && ui_dump && python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" --list | grep -qE "(^| )(Consent|Do not consent) "; then
+      local pats; [[ "$1" == accept ]] && pats=("${CONSENT_ACCEPT[@]}") || pats=("${CONSENT_DECLINE[@]}")
+      if lbl="$(key_press "${pats[@]}")"; then
+        sleep 4
+        if ui_dump && python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" --list | grep -qE "(^| )(Consent|Do not consent) "; then
+          echo "consent form still open after $lbl: $(ui_find --list)" >&2
+          echo "tapped:$lbl>still_open"; return
+        fi
+        echo "tapped:$lbl"; return
+      fi
+      echo "keyboard fallback: no focusable consent button; focused nodes never matched" >&2
+    fi
     if ui_dump; then
       if [[ "$1" == accept ]]; then
         lbl="$(ui_tap "${CONSENT_ACCEPT[@]}")" && { echo "tapped:$lbl$(form_gone CONSENT_ACCEPT)"; return; }
