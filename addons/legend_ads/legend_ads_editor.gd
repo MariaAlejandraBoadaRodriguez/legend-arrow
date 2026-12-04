@@ -80,12 +80,12 @@ class LegendAdsExport extends EditorExportPlugin:
 				push_error("LegendAds: release export without valid ads_release.json: %s" % str(config.release_errors()))
 		return '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="%s"/>' % config.app_id
 
-	## Mixed audience with child/unknown treatment: strip the advertising-ID
-	## and Privacy Sandbox (ad id, attribution, topics) permissions the ads SDK
-	## merges in (Families policy; spec §15, §17). WorkManager's WAKE_LOCK and
-	## FOREGROUND_SERVICE stay; they carry no identifiers.
+	## 0.3.0 (D-58/D-59): 13+ audience, so the advertising ID permission
+	## (com.google.android.gms.permission.AD_ID) merged in by the ads SDK is
+	## KEPT. The Privacy Sandbox permissions (ad id, attribution, topics) stay
+	## removed: not needed, and tools/permissions_with_ads.txt is an exact list.
+	## WorkManager's WAKE_LOCK and FOREGROUND_SERVICE stay.
 	const REMOVED_PERMISSIONS := [
-		"com.google.android.gms.permission.AD_ID",
 		"android.permission.ACCESS_ADSERVICES_AD_ID",
 		"android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
 		"android.permission.ACCESS_ADSERVICES_TOPICS",

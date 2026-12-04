@@ -1,14 +1,15 @@
 # Progress
 
-_Last updated: 2026-12-04 (0.3.0 phase 1: AdMob audit, plan, privacy page, Data Safety answers, exact permissions audit)_
+_Last updated: 2026-12-04 (0.3.0 phase 1 + owner answers D-58…D-62; waiting for the GitHub variables)_
 
 ## 0.3.0 — real AdMob ads: phase 1 DONE, waiting for the owner
 Owner scope 2026-12-04 (D-55): AdMob only, no IAP. Production = 0.2.1 / vc 4, no ads. Branch `claude/beautiful-shannon-omax2t`.
 - Done: audit + proposed placements + AdMob units + GitHub variable names + open questions (`docs/ADS_V0_3.md`); D-55…D-57; `docs/privacy.html` rewritten for AdMob/UMP (effective 2026-12-04, 0.3.0+); `docs/store/DATA_SAFETY_ADS.md` (Ads, Advertising ID, Target audience, Data safety screens in order); exact-match permissions audit per mode (`tools/permissions_with_ads.txt`, `tools/permissions_no_ads.txt`, `export_release.sh`).
 - Verified locally: exact-match logic on 5 synthetic manifests (2 PASS, 3 expected FAIL); `bash -n scripts/export_release.sh`; `tools/check_english_only.py`; `scripts/check_no_secrets.sh`. The new audit has **NOT RUN** on a real AAB: CI [run 47268819928](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47268819928) @ `c56f4f2` → job "Export Android debug APK" **FAIL (infrastructure)**: Gradle and template caches had expired (`Cache not found … gradle-export-…`), and Maven Central answered **429 Too Many Requests** resolving `kotlin-gradle-plugin:2.1.21` during the *debug* APK export, before either AAB rehearsal started; emulator E2E skipped as a consequence. Godot tests, Kotlin plugin, Play assets, screen matrix, desktop E2E tablet: PASS in the same run. Not re-run (owner rule: no retries without her say).
 - Not verified: Google's data-disclosure and Families pages (blocked by this environment's network); the owner must compare `DATA_SAFETY_ADS.md` with them.
-- Owner to answer (`docs/ADS_V0_3.md` §5): interstitials for a child-directed audience?; Play target audience / AD_ID; EEA consent expectation. Then create the 2 ad units + publish UMP messages + set the 4 repository variables.
-- Phase 2 (only after the owner confirms): wire variables in `release.yml` with the fail rules of D-56, versionCode 5 / 0.3.0 in both presets, interstitial placement + caps, `PRIVACY_ADS` string, emulator E2E with test ads, with-ads release rehearsal, QA_REPORT + RELEASE_CHECKLIST.
+- Owner answered 2026-12-04 → D-58…D-62: audience 13+ (no TFCD/TFUA), AD_ID kept, max rating PG, interstitials enabled (max 2/session), EEA form must appear + non-EEA + US states tests. Docs updated (`ADS_V0_3.md` §2/3/5 incl. exact AdMob Privacy & messaging and Blocking controls steps, `privacy.html`, `DATA_SAFETY_ADS.md`); export plugin no longer strips AD_ID; exact with-ads permission list now includes AD_ID; `check_apk.sh`/`export_release.sh` require AD_ID in ads builds and forbid it in no-ads builds (local check of the list logic: 6-permission set PASS, old 5-permission set FAIL as intended; real AAB: NOT RUN yet, next CI run).
+- Owner next: create the 2 ad units, publish the GDPR + US state messages, set Blocking controls, set the 4 repository variables, then confirm.
+- Phase 2 (only after the owner confirms): wire variables in `release.yml` with the fail rules of D-56, versionCode 5 / 0.3.0 in both presets, audience `adult` + PG (GDScript + Kotlin `AdSettings`), UMP debug geography for tests, interstitial placement + caps (D-61), `PRIVACY_ADS` string, emulator E2E with test ads, with-ads release rehearsal, QA_REPORT + RELEASE_CHECKLIST.
 
 Next command: none until the owner replies; then `scripts/verify_all.sh`.
 

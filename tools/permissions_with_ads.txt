@@ -3,12 +3,13 @@
 # a permission that is missing OR extra fails the build. Evidence for this
 # list: CI run 44932357054, job "Export Android debug APK", step "Release AAB
 # rehearsal" (ads included), permissions printed by export_release.sh.
-# Removed on purpose by addons/legend_ads (child/unknown audience, D-29):
-#   com.google.android.gms.permission.AD_ID, ACCESS_ADSERVICES_AD_ID,
-#   ACCESS_ADSERVICES_ATTRIBUTION, ACCESS_ADSERVICES_TOPICS.
+# 0.3.0 (D-59): 13+ audience, the advertising ID permission is kept.
+# Removed on purpose by addons/legend_ads: ACCESS_ADSERVICES_AD_ID,
+#   ACCESS_ADSERVICES_ATTRIBUTION, ACCESS_ADSERVICES_TOPICS (Privacy Sandbox).
 # Changing this list is an audience/privacy decision: record it in DECISIONS.
 android.permission.INTERNET
 android.permission.ACCESS_NETWORK_STATE
 android.permission.VIBRATE
 android.permission.WAKE_LOCK
 android.permission.FOREGROUND_SERVICE
+com.google.android.gms.permission.AD_ID

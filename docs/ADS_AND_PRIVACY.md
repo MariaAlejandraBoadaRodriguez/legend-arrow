@@ -1,5 +1,7 @@
 # Ads and privacy
 
+> **0.3.0 supersedes the audience, AD_ID and interstitial rules below** (D-58…D-62): 13+ only, no child-directed/under-age tags, `AD_ID` kept, interstitials enabled with caps, max rating PG. Current plan: `docs/ADS_V0_3.md`.
+
 Legend Arrow is for a mixed audience (children and adults). There is no account, no age screen and no backend. **Every player gets the restrictive child/unknown treatment.** Ads only add optional hints; the whole campaign is earnable offline without ads.
 
 ## Formats

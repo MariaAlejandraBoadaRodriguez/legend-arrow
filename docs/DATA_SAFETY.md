@@ -1,5 +1,7 @@
 # Google Play Data Safety inventory (draft)
 
+> **0.3.0 supersedes parts of this page** (D-58…D-61): audience 13+, no child-directed tags, `AD_ID` kept in the with-ads build, interstitials enabled. Play Console answers for 0.3.0: `docs/store/DATA_SAFETY_ADS.md`.
+
 Source of truth for the Play Console form. Built from the **merged manifest of the shipped build** (`scripts/check_apk.sh`, `aab_report.txt`) and the SDKs actually packaged. Google's SDK rows come from Google's published Play data-disclosure guidance for the Mobile Ads SDK and UMP SDK. **The owner must re-verify them against Google's current pages for the pinned versions before submitting**; they change over time.
 
 ## Packaged SDKs and versions

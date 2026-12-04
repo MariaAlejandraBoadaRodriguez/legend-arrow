@@ -26,7 +26,14 @@ check "app label is Legend Arrow" '[[ "$label" == "Legend Arrow" ]]'
 check "minSdk <= $MIN_SDK_MAX" '[[ -n "$minsdk" && "$minsdk" -le $MIN_SDK_MAX ]]'
 check "versionCode >= 1" '[[ -n "$vcode" && "$vcode" -ge 1 ]]'
 check "no location/camera/microphone/contacts permissions" '! grep -qE "LOCATION|CAMERA|RECORD_AUDIO|CONTACTS" <<<"$badging"'
-check "no advertising-ID or Privacy Sandbox ad permissions (child/unknown audience)" '! grep -qE "permission.AD_ID|ACCESS_ADSERVICES" <<<"$badging"'
+# Advertising ID (0.3.0, D-59): present exactly when the ads SDK is in the
+# build (13+ audience); never in a no-ads build. Privacy Sandbox: never.
+if [[ "${EXPECT_AD_ID:-${EXPECT_ADS_PLUGIN:-1}}" == "1" ]]; then
+  check "advertising-ID permission declared (ads build, 13+ audience)" 'grep -q "com.google.android.gms.permission.AD_ID" <<<"$badging"'
+else
+  check "no advertising-ID permission (no-ads build)" '! grep -q "permission.AD_ID" <<<"$badging"'
+fi
+check "no Privacy Sandbox ad permissions" '! grep -q "ACCESS_ADSERVICES" <<<"$badging"'
 check "no notification permission" '! grep -q "POST_NOTIFICATIONS" <<<"$badging"'
 # Device features (0.2.1, D-53): Google Play hides the app from devices that
 # lack a required feature, including features it infers ("implied"). Only the

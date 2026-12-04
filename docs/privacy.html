@@ -34,22 +34,27 @@
       <li><strong>Rewarded ads</strong> appear only when you choose "Watch ad" to get an extra hint, after the free hints for a puzzle are used. The game can always be finished without watching any ad.</li>
       <li><strong>Interstitial ads</strong> may appear occasionally between puzzles, never during a puzzle, the tutorial or a dragon's awakening.</li>
     </ul>
-    <p>Ads are provided by Google through the Google Mobile Ads SDK. To serve ads, measure them and prevent fraud, Google may collect information from your device such as your IP address (which gives an approximate location), app and device information, ad interactions (for example ad views and taps), diagnostic and crash data, and device identifiers such as the app set ID.</p>
-    <p>We treat every player as possibly a child, because the game has no age screen. Every ad request asks Google for <strong>child-directed treatment</strong>, treatment of users under the age of consent, and ads rated <strong>G</strong> (suitable for all ages). Under these settings Google does not show personalised (interest-based) ads or remarketing.</p>
+    <p>Ads are provided by Google through the Google Mobile Ads SDK. To serve and personalise ads, measure them and prevent fraud, Google may collect information from your device such as your <strong>advertising ID</strong>, the app set ID and other device identifiers, your IP address (which gives an approximate location), app and device information, ad interactions (for example ad views and taps), and diagnostic and crash data. Ads are rated <strong>PG</strong> or milder.</p>
+    <p><strong>Personalised ads</strong> are shown only where you have allowed them (or where the law does not require consent). If you do not consent, Google may still show non-personalised ads, which are based on context rather than on your profile.</p>
     <p>How Google uses information from apps that use its services: <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>. Google's privacy policy: <a href="https://policies.google.com/privacy">policies.google.com/privacy</a>.</p>
 
     <h2>Advertising ID</h2>
-    <p>The game does not request the Android advertising ID permission (<code>com.google.android.gms.permission.AD_ID</code>), so the ads SDK cannot read your advertising ID through this app. You can also reset or delete your advertising ID at any time in your device's settings (on most devices: Settings → Google → Ads, or Settings → Privacy → Ads).</p>
+    <p>The game declares the Android advertising ID permission (<code>com.google.android.gms.permission.AD_ID</code>) so that the Google Mobile Ads SDK can read your device's advertising ID for advertising, ad measurement and fraud prevention. The developer never sees or stores it. You can reset your advertising ID, or delete it so apps can no longer use it, at any time in your device settings (on most devices: Settings → Google → Ads, or Settings → Privacy → Ads).</p>
 
     <h2>Consent (Google User Messaging Platform)</h2>
-    <p>In regions where consent rules apply (for example the European Economic Area, the United Kingdom, Switzerland and some US states), the game uses Google's User Messaging Platform (UMP) to show the privacy and consent message required there, and to remember your choices on the device. If you refuse, or if the consent check cannot be completed (for example offline), the game keeps working normally; only ads may be limited or unavailable.</p>
-    <p><strong>To review or change your choices:</strong> open the game, go to <strong>Settings → Privacy options</strong>. Where Google's privacy options form applies to you, it opens there and you can change your consent at any time. Elsewhere, that entry opens the game's privacy summary, because no consent choice is required in your region. You can also clear the game's data in Android settings to reset all choices.</p>
+    <p>The game uses Google's User Messaging Platform (UMP) to ask for and remember your privacy choices on the device:</p>
+    <ul>
+      <li><strong>European Economic Area, United Kingdom and Switzerland:</strong> when you first start the game, a consent message lets you accept, decline, or choose by purpose and by ad partner.</li>
+      <li><strong>US states with privacy laws:</strong> you can opt out of the "sale" or "sharing" of your personal information for advertising.</li>
+    </ul>
+    <p>Whatever you choose, and even if the consent check cannot be completed (for example offline), the whole game keeps working; only the kind of ads, or whether ads load at all, changes.</p>
+    <p><strong>To review or change your choices at any time:</strong> open the game and go to <strong>Settings → Privacy options</strong>. This reopens Google's consent or opt-out form where it applies to you. Where no choice is required in your region, the entry opens the game's privacy summary. Clearing the game's data in Android settings also resets your choices.</p>
 
     <h2>Permissions</h2>
-    <p>The game uses internet and network-state access (for ads and consent only; the game itself plays fully offline), vibration (optional haptics, can be turned off) and two technical permissions used by the ads SDK's background scheduler (keep-awake and foreground service). It does not request access to your contacts, location, camera, microphone, photos, files or notifications.</p>
+    <p>The game uses internet and network-state access (for ads and consent only; the game itself plays fully offline), the advertising ID permission (for ads, see above), vibration (optional haptics, can be turned off) and two technical permissions used by the ads SDK's background scheduler (keep-awake and foreground service). It does not request access to your contacts, location, camera, microphone, photos, files or notifications.</p>
 
-    <h2>Children</h2>
-    <p>The game is suitable for a general audience, including children. We do not knowingly collect personal information from anyone. The developer receives no personal data; ads are requested with child-directed settings for every player, as described above. Parents can contact us with any question at the address below.</p>
+    <h2>Age</h2>
+    <p>Legend Arrow is intended for players aged <strong>13 and over</strong> and is not directed at children under 13. We do not knowingly collect personal information from children. The developer receives no personal data at all; if you believe a child under 13 is using the game, a parent can clear the app's data or uninstall it, and can contact us at the address below.</p>
 
     <h2>Your rights and deletion</h2>
     <p>The developer holds no data about you, so there is nothing to export or delete on our side. Data collected by Google for ads is handled under Google's privacy policy linked above. Clearing the game's data or uninstalling it removes everything stored on the device.</p>

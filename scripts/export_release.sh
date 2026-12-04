@@ -105,7 +105,12 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
   fi
   check "targetSdk >= 35 (Play requirement)" '[[ -n "$target" && "$target" -ge 35 ]]'
   check "release build is not debuggable" '! grep -q "android:debuggable=\"true\"" <<<"$manifest"'
-  check "no AD_ID / Privacy Sandbox ad permissions" '! grep -qE "permission.AD_ID|ACCESS_ADSERVICES" <<<"$manifest"'
+  check "no Privacy Sandbox ad permissions" '! grep -q "ACCESS_ADSERVICES" <<<"$manifest"'
+  if (( NO_ADS )); then
+    check "no advertising-ID permission (no-ads build)" '! grep -q "permission.AD_ID" <<<"$manifest"'
+  else
+    check "advertising-ID permission declared (with-ads, 13+, D-59)" 'grep -q "com.google.android.gms.permission.AD_ID" <<<"$manifest"'
+  fi
   # Merged-manifest permission audit (v0.3): EXACT match against the list for
   # this build mode. Anything extra or missing fails.
   perm_list="$ROOT/tools/permissions_$([[ $NO_ADS == 1 ]] && echo no_ads || echo with_ads).txt"
@@ -129,7 +134,7 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
     --ks-pass="pass:$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" >/dev/null
   unzip -q -o "$OUT_DIR/universal/u.apks" universal.apk -d "$OUT_DIR/universal"
   check "universal APK from bundle passes check_apk (release)" \
-    'EXPECT_ADS_PLUGIN=0 "$ROOT/scripts/check_apk.sh" "$OUT_DIR/universal/universal.apk" > "$OUT_DIR/universal/apk_report.txt"'
+    'EXPECT_ADS_PLUGIN=0 EXPECT_AD_ID=$((1 - NO_ADS)) "$ROOT/scripts/check_apk.sh" "$OUT_DIR/universal/universal.apk" > "$OUT_DIR/universal/apk_report.txt"'
   # Download size per device configuration (spec §14: <= 120 MB per delivery).
   bt build-apks --bundle="$AAB" --output="$OUT_DIR/universal/split.apks" \
     --ks="$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" --ks-key-alias="$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
