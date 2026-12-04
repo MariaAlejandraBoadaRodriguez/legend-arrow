@@ -1,8 +1,18 @@
 # Progress
 
-_Last updated: 2026-12-04 (0.3.0 phase 1 + owner answers D-58…D-62; waiting for the GitHub variables)_
+_Last updated: 2026-12-04 (0.3.0 phase 2 done; one gate FAILS, owner decision)_
 
-## 0.3.0 — real AdMob ads: phase 1 DONE, waiting for the owner
+## 0.3.0 — phase 2: implemented, NOT READY (1 gate FAIL, 1 BLOCKED)
+Evidence [CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`; details `QA_REPORT.md`, `RELEASE_CHECKLIST.md`, D-65/D-66.
+- Done: versionCode 5 / 0.3.0; `write_ads_config.sh` from the `ADMOB_*` variables (16-case self-test); test IDs only in debug; with-ads AAB scan (no test ID, owner IDs present); 13+ / rating T / AD_ID; interstitial cadence D-63 + Continue slot; real-SDK E2E (`ads_real_*`) for UMP EEA / decline / other / US, rewarded and interstitial; cadence journeys; tablet-size real-ads step on API 34.
+- PASS: GUT 273/273; Kotlin plugin; desktop E2E; screen matrix; API 26 + API 34 all journeys incl. real ads; both AAB rehearsals (with ads 48.8 MB, no ads 45.6 MB).
+- FAIL: API 36 tablet emulator, real rewarded + interstitial → Google "No fill" (6 runs; consent PASS there). Owner chooses option (a)/(b)/(c) in QA_REPORT "Open gate".
+- BLOCKED: owner's Lenovo tablet (`docs/DEVICE_TEST.md`).
+- Owner: delete the obsolete `ADS_RELEASE_JSON` secret; merge the PR (privacy.html goes live); Play Console Ads / Advertising ID / Data safety; do **not** run `release.yml` until every gate is PASS.
+
+Next command: `scripts/verify_all.sh` after the owner's decision.
+
+## 0.3.0 — real AdMob ads: phase 1 DONE
 Owner scope 2026-12-04 (D-55): AdMob only, no IAP. Production = 0.2.1 / vc 4, no ads. Branch `claude/beautiful-shannon-omax2t`.
 - Done: audit + proposed placements + AdMob units + GitHub variable names + open questions (`docs/ADS_V0_3.md`); D-55…D-57; `docs/privacy.html` rewritten for AdMob/UMP (effective 2026-12-04, 0.3.0+); `docs/store/DATA_SAFETY_ADS.md` (Ads, Advertising ID, Target audience, Data safety screens in order); exact-match permissions audit per mode (`tools/permissions_with_ads.txt`, `tools/permissions_no_ads.txt`, `export_release.sh`).
 - Verified locally: exact-match logic on 5 synthetic manifests (2 PASS, 3 expected FAIL); `bash -n scripts/export_release.sh`; `tools/check_english_only.py`; `scripts/check_no_secrets.sh`. The new audit has **NOT RUN** on a real AAB: CI [run 47268819928](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47268819928) @ `c56f4f2` → job "Export Android debug APK" **FAIL (infrastructure)**: Gradle and template caches had expired (`Cache not found … gradle-export-…`), and Maven Central answered **429 Too Many Requests** resolving `kotlin-gradle-plugin:2.1.21` during the *debug* APK export, before either AAB rehearsal started; emulator E2E skipped as a consequence. Godot tests, Kotlin plugin, Play assets, screen matrix, desktop E2E tablet: PASS in the same run. Not re-run (owner rule: no retries without her say).

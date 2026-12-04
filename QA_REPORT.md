@@ -1,16 +1,64 @@
-# QA report — Legend Arrow 0.2.1 (versionCode 4)
+# QA report — Legend Arrow 0.3.0 (versionCode 5) — real AdMob ads
 
-> **Release status (0.2.1): ready for upload; production no longer blocked by the save limitation.** RELEASE_CHECKLIST item 18 is PASS: the real full-storage check (`scripts/enospc_check.sh`) passed in CI ([push 44932357054](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44932357054), [PR 44932382693](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44932382693) on `8004176`). 0.2.0 went to closed testing only. Physical-device recheck of 0.2.1 on the owner's tablet: not run yet (optional).
+> **Release status (0.3.0): NOT READY — one gate FAILS.** On the API 36 tablet emulator (profile P6) Google answered **"No fill"** to every test-ad request (rewarded and interstitial) in 6 consecutive CI runs (each on a new commit; none were reruns), so the real-SDK rewarded and interstitial journeys there FAIL. Everything else below is PASS except the physical-tablet checks (BLOCKED, owner). Do not build the release AAB until the owner decides on this gate (see "Open gate" below). The 0.2.1 report is kept below.
 
-Statuses:
-- **PASS**: executed with assertions; the evidence is cited.
-- **FAIL**
-- **BLOCKED**: cannot run without something outside this repository (here, the owner's tablet).
-- **NOT RUN**
+Statuses: **PASS** = executed with assertions, evidence cited; **FAIL**; **BLOCKED** = needs something outside this repository; **NOT RUN**. A workflow file is not evidence.
 
-A workflow file is not evidence; every PASS points at an executed run or log. The v0.1.0 report is in git history (`git show 7835016:QA_REPORT.md`).
+**Evidence run:** [CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` — Godot tests, Kotlin plugin, Play assets, screen matrix, desktop E2E (phone + tablet), Android export + both AAB rehearsals, emulators API 26 / P1 and API 34 / P3: **green**; emulator API 36 / P6: **red** (only the two real-SDK ad journeys, "No fill"). Local: `scripts/verify_all.sh` 273/273 GUT tests, `tools/test_write_ads_config.sh` 16/16.
 
-**Final evidence run:** [CI PR run 44470278817](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44470278817) on `a0b8717`: **all jobs green**, including emulators API 26 / 34 / 36. Also green: [push run 44464519633](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44464519633) on `8a4b555`. API 26 emulator history (honest note): it passed on the default ~1.5 GB AVD in two runs, then failed twice. Run 44466657570: `fresh_install` results check. Run 44467837397: low-memory-killer storm, with the app dying together with the launcher and Play services. It now runs with 3 GB RAM, the spec's low-tier device, and passes. Results-check diagnostics and adb retries were added at the same time.
+## 0.3.0 ads gates (`docs/ADS_V0_3.md` §6, T1–T17)
+
+Real-SDK journeys (`ads_real_*`) run Google Mobile Ads 24.4.0 + UMP 3.2.0 in the **debug** APK with Google's **test IDs only** and UMP debug geography (D-65). Mock journeys and GUT tests use the mock provider.
+
+| # | Check | API 26 phone (P1) | API 34 phone (P3) | API 36 tablet (P6) | Other evidence |
+|---|---|---|---|---|---|
+| T1 | EEA: GDPR form **appears** at first launch; accept → `TCF purpose 1 = 1`; decline → `0`; game playable after each | PASS | PASS | PASS | journeys `ads_real_consent_eea` / `_eea_decline`; values printed in earlier runs, e.g. 47287091265 (API 26): `status=obtained gdpr_applies=1 tcf_purpose_1='1'` / `'0'` |
+| T2 | Settings → Privacy options reopens the form; the changed choice is applied without restart (purpose 1 flips, back on Settings, playable) | PASS | PASS | PASS | same journeys (second half) |
+| T3 | Outside regulated regions: no form (≥ 3 readable screen dumps), `not_required`, ads allowed, playable, Privacy options shows the game's page | PASS | PASS | PASS | `ads_real_consent_other` |
+| T4 | Regulated US state: no form at launch; Settings → Privacy options opens Google's "My data preferences" (sell/share opt-out) form; "Save and close" closes it and the game gets the callback | PASS | PASS | PASS | `ads_real_consent_us` |
+| T5 | Rewarded (real test ad): watched to the end → exactly one hint, one receipt, on disk; result `rewarded` | PASS | PASS | **FAIL** (No fill) | `ads_real_rewarded` round 1; GUT `test_ad_service.gd`, `test_ads_flow.gd` |
+| T5b | Tapping "Watch ad" while the background preload is still loading shows the ad (**bug found by the real SDK and fixed**: before, the tap did nothing) | PASS (real SDK) | PASS (real SDK) | — | GUT `test_watch_while_background_preload_is_loading` (fails without the fix), `test_cancel_while_preload_loading_never_pops_up` |
+| T6 | No fill / offline: "No ad available. You can keep playing.", no retry loop, game playable | — | — | PASS (**real SDK**: Google's No fill → `NoAdSheet`, run 47291412765) | GUT `test_ad_unavailable_fallback_keeps_playing`, `test_retry_becomes_available_after_cooldown`; mock journey `hint_ad` (all 3 emulators + desktop) |
+| T7 | App backgrounded during a real ad and reopened: one SDK verdict, hint = receipt = verdict (0 or 1), never two, no crash | PASS | PASS | **FAIL** (No fill) | `ads_real_rewarded` round 2 (Android ends the ad when the app is relaunched from the launcher → no reward, which is correct) |
+| T8 | Puzzle timer holds during a full-screen ad: puzzle time at the ad's start and end signals differ by ≤ one 250 ms tick, and runs again after | PASS | PASS (`+0 ms`, run 47295881394) | **FAIL** (No fill) | GUT `test_timer_holds_during_an_interstitial`; `test_interstitial_flow.gd` |
+| T9 | Never during tutorial, puzzle, awakening, launch/resume, Back | PASS (cadence) | PASS (cadence) | PASS (cadence) | GUT `test_interstitial_flow.gd` (real screens: Back on the dragon page, tutorial, puzzle, awakening), `test_only_the_two_slots` |
+| T10 | 1st–3rd first-time dragon: no interstitial; 4th → one at Continue on its page; counter resets; real test interstitial shown after the 120 s launch gate; next puzzle's timer not started | PASS (real) | PASS (real) | **FAIL** (real: No fill) / PASS (mock cadence) | `ads_real_interstitial`, `cadence_a`, `cadence_b`; GUT `test_no_ad_before_the_fourth_dragon_then_one_after_it` |
+| T11 | Replays never count | PASS | PASS | PASS | `cadence_a`; GUT `test_counter_counts_first_time_dragons_only` |
+| T12 | ≥ 180 s after any full-screen ad (rewarded included); a skipped due ad shows at the next slot (Results → Next) | PASS | PASS | PASS | `cadence_b`; GUT `test_180_seconds_after_a_rewarded_ad`, `test_180_seconds_between_interstitials_and_no_session_cap` |
+| T13 | Not in the first 120 s after launch | PASS (real: waited for the gate) | PASS (real) | — | GUT `test_due_ad_waits_for_launch_gate_and_load_and_stays_due`, `test_not_in_the_first_120_seconds_after_launch` |
+| T14 | Only if loaded: no wait, ad stays due | — | — | — | GUT `test_not_loaded_means_no_ad_and_no_wait` (real screens), `test_show_failure_keeps_the_ad_due` |
+| T15 | Counter survives kill/relaunch | PASS | PASS | PASS | `cadence_a` → kill → `cadence_b`; GUT `test_counter_persists_in_the_save` (incl. 0.2.x saves) |
+| T16 | No banner, no app-open ads | — | — | — | GUT `test_never_banner_or_app_open`; the plugin has no banner/app-open code |
+| — | Tablet-size layout with the real SDK (1600×2560, 320 dpi, on API 34) | | PASS: `ads_real_rewarded`, `ads_real_interstitial` | | step "real-ads-tablet-size" |
+| — | Request settings: 13+ (no child-directed / under-age tags), max rating **T**, debug geography only in test configs | | | | GUT `test_shipped_audience_is_13_plus_teen_rating`, `test_debug_geography_only_in_test_configs`; Kotlin `AdSettingsTest` (21 core tests, CI job "Kotlin ads plugin") |
+
+### T17 — release AAB rehearsal with ads (the real `ADMOB_*` repository variables, throwaway signing key): PASS
+[CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`, job "Export Android debug APK", step "Release AAB rehearsal with ads":
+- `write_ads_config.sh` accepted the 4 variables (publisher pub-1886828914694492, audience 13+, consent messages published); its 16-case self-test (missing variable, test ID, other publisher, swapped IDs, consent flag) PASS.
+- `versionCode=5 versionName=0.3.0 targetSdk=36`; bundletool validate; not debuggable; arm64-v8a + armeabi-v7a; universal APK passes `check_apk` (16 KB ELF alignment + zip offsets, signature).
+- Manifest AdMob app id = the owner's; `ads_release.json` packaged; `config/ads_test_ids.json` **not** packaged; the scan finds both owner unit IDs (positive control) and **no Google test ID anywhere in the bundle**; the only other AdMob-shaped string is UMP 3.2.0's all-zero placeholder, traced to `user-messaging-platform-3.2.0.aar` in the build's Gradle cache.
+- Permissions exactly = `tools/permissions_with_ads.txt` (INTERNET, ACCESS_NETWORK_STATE, VIBRATE, WAKE_LOCK, FOREGROUND_SERVICE, AD_ID); no Privacy Sandbox permissions.
+- arm64 download 48.8 MB (≤ 120 MB). Signing certificate SHA-256 printed (throwaway key — not the upload key).
+- `check_no_secrets.sh` PASS (no keystore, `ads_release.json` or real AdMob ID tracked) before and after the build.
+- Without-ads rehearsal also PASS (versionCode 5, no ads code, no AD_ID, exact `permissions_no_ads.txt`, 45.6 MB).
+
+### Existing journeys (regression)
+All 13 journeys + first-launch smoke PASS on API 26, 34 and 36; desktop E2E phone + tablet PASS (incl. `cadence_a`/`cadence_b` on fresh data); screen matrix 20 screens × P1–P7 PASS ([CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`).
+
+### Physical device
+Owner's Lenovo tablet with real (test-mode) ads, consent form and rating: **BLOCKED** until the owner runs it (`docs/DEVICE_TEST.md`).
+
+### Open gate (owner decision)
+API 36 tablet emulator: Google's ad servers returned **No fill** for every test-ad request in runs 47291412765, 47295881394, 47300756262, 47305566955, 47310806563 and 47316426792 (`rewarded_error='no_fill: No fill.'`, `interstitial … error='no_fill: No fill.'`). Consent (UMP) works on the same emulator. The same ad journeys PASS on API 26 and API 34, also at tablet size. The checks were not changed, skipped or retried. Options: (a) accept the API 26/34 + tablet-size evidence plus a physical-tablet check, (b) keep the gate until API 36 fills (no code change can force it), (c) another tablet emulator image. Not my call.
+
+### Bugs found and fixed in phase 2
+- **Watch ad during a background preload did nothing** (since M3; mock loads instantly). Fixed in `AdService.watch_for_hint`; regression tests above.
+- Release-check paths: Godot packs game files in the install-time asset pack, so the old "no tests/tools/docs packaged" check could never fail; now checks the pack and requires ≥ 100 files in it.
+- Interstitial load failures are now logged with Google's error code.
+
+---
+
+# 0.2.1 / v0.2 report (kept for reference)
 
 ## 0.2.1 changes (scope: save hardening, storage-full message, manifest, release cache)
 

@@ -1,6 +1,6 @@
 # Legend Arrow 0.3.0: real AdMob ads (plan, phase 1)
 
-Status: **phase 2 in progress** (owner confirmed setup 2026-12-04, D-64). Decisions D-58, D-59, D-62, D-63, D-64 are current.
+Status: **phase 2 implemented; one gate FAILS (API 36 emulator No fill), physical tablet BLOCKED** — results in `QA_REPORT.md` (owner confirmed setup 2026-12-04, D-64; D-65, D-66). Decisions D-58, D-59, D-62, D-63, D-64 are current.
 
 Owner decision (D-55): monetize with **AdMob ads only**; no in-app purchases yet. Production today: 0.2.1 / versionCode 4, built `without-ads`.
 
@@ -113,7 +113,7 @@ Done now (2026-12-04): `AD_ID` is no longer stripped by `addons/legend_ads` (Pri
 
 Phase 2 code (not done yet): `AdConfig` audience `adult` (no TFCD/TFUA, rating T), `AdSettings.parse` (Kotlin) no longer forces child flags, `InterstitialPolicy` cadence + gates above (D-63) + saved first-completion counter + new slot, UMP debug geography (EEA / regulated US state / other) in debug builds for the E2E tests, `PRIVACY_ADS` string, release variables and versionCode 5.
 
-## 6. Phase 2 test list (agreed; nothing run yet)
+## 6. Phase 2 test list (agreed; results per row in `QA_REPORT.md`)
 
 All with Google **test** IDs only; unit/integration tests (GUT, mock provider) plus emulator E2E on phone and tablet profiles. Every row must execute with assertions; none may be skipped or retried to go green.
 
