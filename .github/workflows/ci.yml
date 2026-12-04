@@ -317,6 +317,8 @@ jobs:
           GODOT="$(scripts/install_godot.sh)"
           "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
           GODOT="$GODOT" E2E_RES=${{ matrix.res }} scripts/desktop_e2e.sh build/e2e-desktop-${{ matrix.form }}
+          # 0.3.0 interstitial cadence (mock SDK): own fresh data dir.
+          GODOT="$GODOT" E2E_RES=${{ matrix.res }} E2E_JOURNEYS="cadence_a cadence_b" scripts/desktop_e2e.sh build/e2e-desktop-${{ matrix.form }}-cadence
 
       - name: Record gameplay + awakening video (Movie Maker)
         if: matrix.form == 'phone' && steps.deps.outputs.no_ffmpeg != '1'

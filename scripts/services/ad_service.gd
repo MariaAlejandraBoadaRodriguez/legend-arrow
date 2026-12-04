@@ -40,6 +40,9 @@ var _nonce := ""
 var _initialized := false
 var _last_failure_at := -INF
 var _interstitial_ready := false
+## Last load error per format ("code: message"), for logs and E2E diagnostics.
+var last_rewarded_error := ""
+var last_interstitial_error := ""
 var _interstitial_loading := false
 var _fullscreen := false
 var _dragons_before_show := 0
@@ -165,7 +168,8 @@ func _on_loaded() -> void:
 		_show_rewarded()
 
 
-func _on_load_failed(code: String, _message: String) -> void:
+func _on_load_failed(code: String, message: String) -> void:
+	last_rewarded_error = "%s: %s" % [code, message]
 	if reward_state != RewardState.LOADING:
 		return
 	var was_requested := _show_when_ready
@@ -230,6 +234,13 @@ func interstitial_ready() -> bool:
 	return _interstitial_ready
 
 
+## One line of ad state for logs (no identifiers).
+func debug_summary() -> String:
+	return "reward_state=%s show_when_ready=%s fullscreen=%s rewarded_error='%s' interstitial ready=%s loading=%s error='%s' due_count=%d" % [
+		RewardState.keys()[reward_state], _show_when_ready, _fullscreen, last_rewarded_error,
+		_interstitial_ready, _interstitial_loading, last_interstitial_error, dragons_since_interstitial()]
+
+
 ## Why an interstitial would not show at this slot now ("" = it would).
 func interstitial_blocked_reason(context: String) -> String:
 	if not ads_permitted():
@@ -284,8 +295,10 @@ func _on_interstitial_loaded() -> void:
 	_interstitial_ready = true
 
 
-func _on_interstitial_load_failed(_code: String, _message: String) -> void:
+func _on_interstitial_load_failed(code: String, message: String) -> void:
 	_interstitial_loading = false
+	last_interstitial_error = "%s: %s" % [code, message]
+	_log_interstitial("load_failed_" + code)
 
 
 func _on_interstitial_done() -> void:

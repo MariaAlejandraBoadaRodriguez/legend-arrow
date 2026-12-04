@@ -99,6 +99,9 @@ func _run() -> void:
 			_log.append("frametime %s p50=%.1f ms p95=%.1f ms n=%d" % [screen_name, stats.p50, stats.p95, stats.n])
 			_say("FRAMETIME %s p50=%.1f p95=%.1f n=%d" % [screen_name, stats.p50, stats.p95, stats.n])
 	_say("TAPSTATS %s board_taps=%d max_press_to_release=%.3f s (BoardView.LONG_PRESS=%.1f s)" % [journey, _tap_stats.n, _tap_stats.max_held, BoardView.LONG_PRESS])
+	if journey.begins_with("ads_real_") or journey.begins_with("cadence_") or journey == "hint_ad":
+		_diag()   # ad + consent state, logged on every run (pass or fail)
+		_say("ADSTATE %s %s" % [journey, Game.ads.debug_summary()])
 	var verdict := "PASS" if _failed == "" else "FAIL"
 	var f := FileAccess.open(OUT_DIR.path_join("result_%s.txt" % journey), FileAccess.WRITE)
 	f.store_string("%s %s\n%s\n" % [verdict, journey, "\n".join(_log)])
@@ -793,6 +796,22 @@ func tap(node_name: String) -> bool:
 		return false
 	if c is BaseButton and not check(not c.disabled, "%s enabled" % node_name):
 		return false
+	# Wait until layout and any open animation have settled: the same window
+	# rect on 3 consecutive frames (max 2 s). Run 47287091265 tapped a fresh
+	# Home's Settings link and a sliding-in hint sheet too early, so the
+	# touch missed and nothing happened.
+	var w: WeakRef = weakref(c)
+	var last := Rect2()
+	var same := 0
+	var end := Time.get_ticks_msec() + 2000
+	while same < 3 and Time.get_ticks_msec() < end:
+		await frames(1)
+		var cc = w.get_ref()
+		if cc == null:
+			return check(false, "%s still on screen" % node_name)
+		var r := Rect2(to_window(cc, Vector2.ZERO), cc.size)
+		same = same + 1 if r == last and r.size.x > 0.0 and r.size.y > 0.0 else 0
+		last = r
 	var scroll := _scroll_parent(c)
 	if scroll != null:
 		scroll.ensure_control_visible(c)
@@ -1032,6 +1051,14 @@ func _spend_free_hints(pz: Control) -> bool:
 func _wait_consent(timeout := 60.0) -> bool:
 	return await wait_for(func(): return Game.ads.consent.state in [ConsentService.State.READY, ConsentService.State.ERROR],
 		timeout, "UMP consent answered")
+
+
+## Adds the ad service and consent state to the step log (on failures).
+func _diag() -> void:
+	_log.append("ads: " + Game.ads.debug_summary())
+	_log.append("consent: " + _consent_summary())
+	var d := Dialog.top(Game.current_screen()) if Game.current_screen() != null else null
+	_log.append("screen=%s dialog=%s" % [Game.current_screen_name(), "" if d == null else String(d.name)])
 
 
 func _consent_summary() -> String:
