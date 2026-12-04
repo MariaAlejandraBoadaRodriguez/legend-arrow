@@ -82,8 +82,10 @@ US_CLOSE=('(Confirm|Save|Close|Done|OK|Got it|Submit)( .*)?' 'Back' 'close.*' 'N
 AD_CLOSE=('close' 'close ad' 'skip' 'skip ad' 'skip video' 'close_button' '.*close.*' 'x')
 AD_RESUME=('resume( video)?' 'continue( watching)?')
 ui_dump() {
-  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || return 1
-  adb exec-out cat /data/local/tmp/ui.xml > "$UI_XML" 2>/dev/null || return 1
+  # Bounded: an unbounded dump/cat left a host action hanging with no
+  # result and no log (run 47321879608, API 26, consent_accept).
+  timeout 45 adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || { echo "ui_dump: uiautomator dump failed or timed out ($(date +%T))" >&2; return 1; }
+  timeout 20 adb exec-out cat /data/local/tmp/ui.xml > "$UI_XML" 2>/dev/null || { echo "ui_dump: reading the dump failed or timed out ($(date +%T))" >&2; return 1; }
   cp "$UI_XML" "$OUT/ui_dumps/$(date +%s)-${CUR_JOURNEY:-x}.xml" 2>/dev/null || true
 }
 ui_find() { python3 "$(dirname "$0")/../tools/ui_find.py" "$UI_XML" "$@"; }
@@ -245,13 +247,19 @@ ad_finish() {   # wait for the test ad to finish, close it -> "closed:<how>" | "
     if (( t >= 45 && t % 10 < 3 )); then adb shell input keyevent KEYCODE_BACK; how="${how}back,"; fi
     sleep 3
   done
-  echo "stuck"
+  # Diagnostics only (run 47321914322, API 36: the ad filled, the reward was
+  # granted, but it was never closed and nothing said why).
+  local labels="(no dump)"; ui_dump && labels="$(ui_find --list)"
+  echo "ad_finish stuck after 170 s; actions: ${how:-none}; focus: $(focused | tr '\n' ' '); labels: $labels" >&2
+  adb exec-out screencap -p > "$OUT/ad_stuck-${CUR_JOURNEY:-x}-$(date +%s).png" 2>/dev/null || true
+  echo "stuck:${how:-none}"
 }
 
 # Device actions a journey asks for with "LEGEND_E2E ACTION <name>"; the
 # journey waits until files/e2e_action_done exists and reads its content.
 do_action() {
   local result="done"
+  echo "action $1 start ($(date +%T))"
   case "$1" in
     consent_accept)  result="$(consent_answer accept)" ;;
     consent_decline) result="$(consent_answer decline)" ;;

@@ -8,6 +8,7 @@ Evidence [CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/le
 - PASS: GUT 273/273; Kotlin plugin; desktop E2E; screen matrix; API 26 + API 34 all journeys incl. real ads; both AAB rehearsals (with ads 48.8 MB, no ads 45.6 MB).
 - FAIL: API 36 tablet emulator, real rewarded + interstitial → Google "No fill" (6 runs; consent PASS there). Owner chooses option (a)/(b)/(c) in QA_REPORT "Open gate".
 - BLOCKED: owner's Lenovo tablet (`docs/DEVICE_TEST.md`).
+- Owner chose option (a) for API 36 (D-67): accepted exception, release conditional on the tablet check (`DEVICE_TEST.md` part C). PR run 47321914322: API 36 filled but the ad could not be closed (new, under diagnosis); push run 47321879608: API 26 consent host action hung once (intermittent). Diagnostics added to `android_e2e.sh`.
 - Owner: delete the obsolete `ADS_RELEASE_JSON` secret; merge the PR (privacy.html goes live); Play Console Ads / Advertising ID / Data safety; do **not** run `release.yml` until every gate is PASS.
 
 Next command: `scripts/verify_all.sh` after the owner's decision.

@@ -1,13 +1,13 @@
 # Release checklist — Legend Arrow 0.3.0 (versionCode 5), real AdMob ads
 
-> **Status: NOT READY.** Item 4 FAILS on the API 36 tablet emulator (Google "No fill" for every test ad, 6 runs); item 11 is BLOCKED on the owner's tablet. **Do not build the release AAB** until the owner decides on item 4 and runs item 11. Details: `QA_REPORT.md`. Evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
+> **Status: NOT READY — conditional on item 11.** Item 4 FAILS on the API 36 tablet emulator; the owner accepted it as an exception (D-67). Item 11 (owner's Lenovo tablet) is BLOCKED. **Do not build the release AAB** until item 11 is PASS. Details: `QA_REPORT.md`. Evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | versionCode 5 / versionName 0.3.0, package `com.mariaalejandraboada.legendarrow` (APK + both AABs) | PASS | [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`: "versionCode is 5" in both rehearsals |
 | 2 | 13+ requests: no child-directed / under-age tags, max ad content rating T; advertising ID declared | PASS | GUT + Kotlin `AdSettingsTest`; AAB "advertising-ID permission declared" |
 | 3 | UMP consent: EEA form appears, accept/decline applied, changeable from Settings; non-EEA no form; US state opt-out from Settings | PASS (API 26, 34, 36) | `ads_real_consent_*`, [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
-| 4 | Rewarded hint (exactly once, timer held, backgrounding) and interstitial cadence with the **real SDK** on phones and tablets | **FAIL** on API 36 tablet emulator (Google No fill); PASS on API 26, API 34 and API 34 at tablet size | `ads_real_rewarded`, `ads_real_interstitial`; mock cadence PASS on all 3 |
+| 4 | Rewarded hint (exactly once, timer held, backgrounding) and interstitial cadence with the **real SDK** on phones and tablets | **FAIL** on API 36 tablet emulator (Google No fill; latest PR run: ad filled but could not be closed) — **accepted by owner (D-67)**, conditional on item 11; PASS on API 26, API 34 and API 34 at tablet size | `ads_real_rewarded`, `ads_real_interstitial`; mock cadence PASS on all 3 |
 | 5 | No-fill / offline fallback, no ads during tutorial/puzzle/awakening/launch/Back, every 4 first-time dragons, 180 s / 120 s gates, no banner/app-open | PASS | GUT 273/273 + `cadence_a/b` on 3 emulators + desktop |
 | 6 | With-ads AAB from the real `ADMOB_*` variables: owner's IDs in, **no Google test ID anywhere**, test-ID file not packaged | PASS | AAB report, [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
 | 7 | Release fails if a variable is missing/malformed or a test ID | PASS | `tools/test_write_ads_config.sh` 16/16 (CI + local) |
@@ -20,8 +20,8 @@
 | 14 | Regression: 13 journeys on 3 emulators, desktop E2E, screen matrix | PASS | [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
 
 ## Owner actions before uploading 0.3.0
-1. Decide on item 4 (API 36 emulator No fill) — options in `QA_REPORT.md` "Open gate".
-2. Run `docs/DEVICE_TEST.md` on the Lenovo tablet with this build's debug APK (test ads) and send the results.
+1. ~~Decide on item 4~~ — done: option (a), D-67.
+2. Run `docs/DEVICE_TEST.md` part C on the Lenovo tablet with this build's debug APK (test ads) and send the results.
 3. Merge the PR so `privacy.html` goes live; complete Play Console items 13.
 4. Only then: `release.yml` → ads `with-ads`, version_code `5`.
 
