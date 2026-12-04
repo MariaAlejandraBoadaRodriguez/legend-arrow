@@ -104,8 +104,17 @@ form_gone() {
   for n in 1 2 3; do
     sleep 4
     if ui_dump && ui_find "${pats[@]}" >/dev/null; then
-      echo "consent form still open after tap $n: $(ui_find --list)" >&2
-      (( n < 3 )) && ui_tap "${pats[@]}" >/dev/null && out="+retap($n)"
+      echo "consent form still open after tap $n (screen $(adb shell wm size | tr -d '\r' | tail -1)): $(ui_find --list)" >&2
+      if (( n < 3 )); then
+        # The button may sit below the visible part of the WebView (run
+        # 47295881394, API 26: three taps on its reported bounds did nothing):
+        # scroll the form to its end, read it again, tap.
+        local wh; wh="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1)"
+        local w="${wh%x*}" h="${wh#*x}"
+        adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 400
+        sleep 2
+        ui_dump && ui_tap "${pats[@]}" >/dev/null && out="+scroll_retap($n)"
+      fi
     else
       echo "$out"; return
     fi
@@ -133,6 +142,7 @@ consent_answer() {   # consent_answer accept|decline -> "tapped:<label>" | "notf
     fi
     sleep 3
   done
+  ui_dump && echo "consent_answer $1: no button found; on screen: $(ui_find --list); focus: $(focused | tr '\n' ' ')" >&2
   echo "notfound"
 }
 

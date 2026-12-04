@@ -1177,18 +1177,22 @@ func ads_real_rewarded() -> void:
 	Game.ads.fullscreen_started.connect(func(): at.start = pz.session.elapsed_ms())
 	Game.ads.fullscreen_ended.connect(func(): at.end = pz.session.elapsed_ms())
 	if not await _spend_free_hints(pz): return
+	var results := []
+	Game.ads.rewarded_result.connect(func(res): results.append(res))
 	for round_i in 2:
+		at.start = -1   # before the tap: the ad may start inside the tap (run 47295881394)
+		at.end = -1
+		var receipts_before: int = Game.progression.data.ad_receipts.size()
+		var granted_before: int = granted[0]
+		results.clear()
 		if not await tap("HintButton"): return
 		if not await wait_dialog(pz, "HintSheet"): return
 		if not await tap("WatchAdButton"): return
-		at.start = -1
-		at.end = -1
 		if not await wait_for(func(): return Game.ad_fullscreen, 60.0, "test rewarded ad on screen (round %d)" % (round_i + 1)): return
-		var receipts_before: int = Game.progression.data.ad_receipts.size()
 		if round_i == 1:
 			if not await host_action("home"): return   # T7: background during the ad, then back
 		var r := await host_action_result("ad_finish", 180.0)
-		if not check(r.begins_with("closed:"), "test rewarded ad watched and closed (%s)" % r): return
+		if not check(r.begins_with("closed:"), "test rewarded ad closed (%s)" % r): return
 		if not await wait_for(func(): return not Game.ad_fullscreen, 20.0, "back in the game after the ad"): return
 		var held: int = int(at.end) - int(at.start)
 		if not check(int(at.start) >= 0 and int(at.end) >= 0 and held <= SpeedTimer.MAX_TICK_MS,
@@ -1196,13 +1200,24 @@ func ads_real_rewarded() -> void:
 		var after_ad: int = pz.session.elapsed_ms()
 		await seconds(2.0)
 		if not check(pz.session.elapsed_ms() > after_ad, "timer runs again after the ad"): return
-		if not check(Game.progression.data.ad_receipts.size() == receipts_before + 1, "exactly one receipt for this ad (%d -> %d)" % [receipts_before, Game.progression.data.ad_receipts.size()]): return
-		if not check(granted[0] == round_i + 1, "hint granted exactly once per ad (total %d)" % granted[0]): return
-		if not check(_saved().ad_receipts.size() == receipts_before + 1, "receipt on disk"): return
-		if not await wait_for(func(): return pz.board.hint_id() != "", 5.0, "earned hint shown"): return
-		await shot("real_rewarded_%d" % (round_i + 1))
-		if not await tap_arrow(pz.board, pz.board.hint_id()): return
-		await idle(pz.board)
+		var got: int = granted[0] - granted_before
+		var receipts: int = Game.progression.data.ad_receipts.size() - receipts_before
+		_log.append("round %d: ad_finish=%s result=%s granted=+%d receipts=+%d" % [round_i + 1, r, str(results), got, receipts])
+		if round_i == 0:
+			# T5: watched to the end -> exactly one hint, one receipt, on disk.
+			if not check(got == 1 and receipts == 1 and results == ["rewarded"], "watched ad: exactly one hint and one receipt (+%d, +%d, %s)" % [got, receipts, str(results)]): return
+		else:
+			# T7: backgrounded during the ad. Returning through the launcher
+			# may end the ad (Android clears it): then no reward. Either way
+			# never more than one, and grant == receipt == the SDK's verdict.
+			var want := 1 if results == ["rewarded"] else 0
+			if not check(results.size() == 1 and got == want and receipts == want, "after backgrounding: one result (%s), hint +%d = receipt +%d = %d" % [str(results), got, receipts, want]): return
+		if not check(_saved().ad_receipts.size() == receipts_before + receipts, "receipts on disk match"): return
+		if got == 1:
+			if not await wait_for(func(): return pz.board.hint_id() != "", 5.0, "earned hint shown"): return
+			await shot("real_rewarded_%d" % (round_i + 1))
+			if not await tap_arrow(pz.board, pz.board.hint_id()): return
+			await idle(pz.board)
 	if not await solve_current("forest_drake"): return
 	if not await wait_screen("level_complete"): return
 	if not await _to_dragon_page(): return

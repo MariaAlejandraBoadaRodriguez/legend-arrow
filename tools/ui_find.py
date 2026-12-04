@@ -41,7 +41,8 @@ def listing(ns):
         for label in (n.get("text"), n.get("content-desc")):
             label = (label or "").strip()
             if label:
-                out.append(re.sub(r"[^A-Za-z0-9 _-]", "_", label)[:50] + (" [c]" if n.get("clickable") == "true" else ""))
+                out.append(re.sub(r"[^A-Za-z0-9 _-]", "_", label)[:50]
+                           + (" [c " + (n.get("bounds") or "") + "]" if n.get("clickable") == "true" else ""))
     return out
 
 
