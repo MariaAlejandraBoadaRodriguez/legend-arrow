@@ -77,6 +77,11 @@ Use the debug APK named in `QA_REPORT.md` (it uses Google's **test** ad IDs: eve
 
 ---
 
+### Part C results (0.3.0)
+2026-12-05, owner: **ALL PASS** on Lenovo Tab P12 (TB370FU), Android 15, ZUI 17.0.406, Canada; debug APK from CI run 47321914322 (same game code as the PR head). No consent form at launch (non-EU); no ad after dragons 1–3; interstitial after the 4th, closed with X; 3 free hints then one rewarded ad, exactly 1 hint; no ad during puzzle/tutorial/awakening/Back; Privacy options shows the game's privacy page. Recorded in `QA_REPORT.md`.
+
+---
+
 ## Manual checklist (tick each line, add notes)
 
 Write down your tablet model (Settings → About tablet) and Android version.

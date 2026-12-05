@@ -1,6 +1,6 @@
 # QA report — Legend Arrow 0.3.0 (versionCode 5) — real AdMob ads
 
-> **Release status (0.3.0): CONDITIONAL — API 36 real-ad gate FAILS, accepted by the owner as an exception (D-67); release depends on the owner's Lenovo tablet check (BLOCKED until she sends results).**
+> **Release status (0.3.0): READY — all gates PASS except the API 36 emulator real-ad gate, which FAILS (Google "No fill") and is accepted by the owner as an exception (D-67); its condition, the owner's Lenovo tablet check, PASSED on 2026-12-05.**
 >
 > Original finding: On the API 36 tablet emulator (profile P6) Google answered **"No fill"** to every test-ad request (rewarded and interstitial) in 6 consecutive CI runs (each on a new commit; none were reruns), so the real-SDK rewarded and interstitial journeys there FAIL. Everything else below is PASS except the physical-tablet checks (BLOCKED, owner). Do not build the release AAB until the owner decides on this gate (see "Open gate" below). The 0.2.1 report is kept below.
 
@@ -48,13 +48,13 @@ Real-SDK journeys (`ads_real_*`) run Google Mobile Ads 24.4.0 + UMP 3.2.0 in the
 All 13 journeys + first-launch smoke PASS on API 26, 34 and 36; desktop E2E phone + tablet PASS (incl. `cadence_a`/`cadence_b` on fresh data); screen matrix 20 screens × P1–P7 PASS ([CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`).
 
 ### Physical device
-Owner's Lenovo tablet with real (test-mode) ads, consent form and rating: **BLOCKED** until the owner runs it (`docs/DEVICE_TEST.md`).
+Owner's Lenovo tablet, `docs/DEVICE_TEST.md` Part C: **PASS (owner, 2026-12-05)** — Lenovo Tab P12 (TB370FU), Android 15, ZUI 17.0.406, Canada; debug APK from CI run 47321914322 (same game code as the PR head). Part C: (1) no consent form at launch (non-EU) PASS; (2) no ad after dragons 1–3 PASS; (3) interstitial "Test Ad" after the 4th new dragon, closed with X, back to the next puzzle PASS; (4) 3 free hints, then a rewarded ad watched to the end, closed with X, exactly 1 hint PASS; (5) no ad during puzzle, tutorial, awakening or Back PASS; (6) Settings → Privacy options shows the game's privacy page (non-EU) PASS. The X close of both ad formats works on a real Android 15 tablet, so the single API 36 emulator "ad not closed" result (run 47321914322) is attributed to the harness/emulator, not the game. Not covered on the device: the EEA consent form and the US-state form (Canada is neither); those are covered by the emulator journeys on API 26/34/36.
 
 ### Open gate (owner decision)
 API 36 tablet emulator: Google's ad servers returned **No fill** for every test-ad request in runs 47291412765, 47295881394, 47300756262, 47305566955, 47310806563 and 47316426792 (`rewarded_error='no_fill: No fill.'`, `interstitial … error='no_fill: No fill.'`). Consent (UMP) works on the same emulator. The same ad journeys PASS on API 26 and API 34, also at tablet size. The checks were not changed, skipped or retried. Options: (a) accept the API 26/34 + tablet-size evidence plus a physical-tablet check, (b) keep the gate until API 36 fills (no code change can force it), (c) another tablet emulator image. Not my call.
 
 ### Owner decision on the open gate (D-67)
-Owner chose **(a)** on 2026-12-04: the API 26, API 34 and API 34 tablet-size real-ad passes are accepted in place of API 36. The API 36 job stays in CI and its rows above stay **FAIL**. **Release is conditional on the owner's Lenovo tablet check** (`docs/DEVICE_TEST.md` part C): BLOCKED until she sends results.
+Owner chose **(a)** on 2026-12-04: the API 26, API 34 and API 34 tablet-size real-ad passes are accepted in place of API 36. The API 36 job stays in CI and its rows above stay **FAIL**. **Release is conditional on the owner's Lenovo tablet check** (`docs/DEVICE_TEST.md` part C): **PASSED 2026-12-05 — D-67 condition met.**
 
 ### Latest evidence: `57e83a1` (harness fixes, D-68)
 [PR run 47397917102](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47397917102) and [push run 47397907443](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47397907443), same commit, both complete:

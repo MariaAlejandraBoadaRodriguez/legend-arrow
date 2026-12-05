@@ -1,6 +1,6 @@
 # Release checklist — Legend Arrow 0.3.0 (versionCode 5), real AdMob ads
 
-> **Status: NOT READY — conditional on item 11.** Item 4 FAILS on the API 36 tablet emulator; the owner accepted it as an exception (D-67). Item 11 (owner's Lenovo tablet) is BLOCKED. **Do not build the release AAB** until item 11 is PASS. Details: `QA_REPORT.md`. Latest evidence: runs 47397917102 / 47397907443 on `57e83a1` (API 26 + 34 green, API 36 No fill only). Earlier evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
+> **Status: READY.** Item 4 FAILS on the API 36 tablet emulator only (Google No fill), accepted by the owner (D-67); its condition, item 11 (owner's Lenovo tablet), PASSED on 2026-12-05. Latest PR CI: runs 47410919838 / 47410906719 on `8ce7e3c`, all green except API 36 (No fill). Details: `QA_REPORT.md`. Latest evidence: runs 47397917102 / 47397907443 on `57e83a1` (API 26 + 34 green, API 36 No fill only). Earlier evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
@@ -14,14 +14,14 @@
 | 8 | targetSdk 36, arm64-v8a + armeabi-v7a, 16 KB pages, not debuggable | PASS | AAB report |
 | 9 | Permissions exactly = `tools/permissions_with_ads.txt` (incl. AD_ID); no-ads build = `permissions_no_ads.txt` | PASS | AAB reports |
 | 10 | No committed secrets or real AdMob IDs (`check_no_secrets.sh`) | PASS | CI job "Godot import…" and the export job |
-| 11 | Owner's Lenovo tablet: consent form, test ads, timer, rating | **BLOCKED** (owner) | `docs/DEVICE_TEST.md` |
+| 11 | Owner's Lenovo tablet: consent form, test ads, timer, rating | **PASS** (owner, 2026-12-05) | Lenovo Tab P12 TB370FU, Android 15, Canada; `DEVICE_TEST.md` Part C steps 1–7 all OK (`QA_REPORT.md` "Physical device") |
 | 12 | Privacy policy (AdMob, UMP, advertising ID, 13+) live on GitHub Pages | OWNER | `docs/privacy.html` goes live when this PR is merged |
 | 13 | Play Console: Ads = Yes, Advertising ID = Yes, Data safety per `docs/store/DATA_SAFETY_ADS.md`, target audience 13+ | OWNER | |
 | 14 | Regression: 13 journeys on 3 emulators, desktop E2E, screen matrix | PASS | [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
 
 ## Owner actions before uploading 0.3.0
 1. ~~Decide on item 4~~ — done: option (a), D-67.
-2. Run `docs/DEVICE_TEST.md` part C on the Lenovo tablet with this build's debug APK (test ads) and send the results.
+2. ~~Run `docs/DEVICE_TEST.md` part C~~ — done, all PASS (2026-12-05). Was: run it on the Lenovo tablet with this build's debug APK (test ads) and send the results.
 3. Merge the PR so `privacy.html` goes live; complete Play Console items 13.
 4. Only then: `release.yml` → ads `with-ads`, version_code `5`.
 
