@@ -1,5 +1,7 @@
 # Release procedure
 
+> **0.3.0 (ads), owner status 2026-12-04:** AdMob account, payments and tax info (Canada + US W-8BEN) done; publisher `pub-1886828914694492`; app linked to Play, AdMob app review pending; `app-ads.txt` live at `https://mariaalejandraboadarodriguez.github.io/app-ads.txt`; Play website `https://mariaalejandraboadarodriguez.github.io`. Next owner steps: `docs/ADS_V0_3.md` §3–5 (ad units, UMP messages, repository variables), then `docs/store/DATA_SAFETY_ADS.md`. **Phase 2 done (D-65):** `release.yml` now reads the four `ADMOB_*` repository variables through `scripts/write_ads_config.sh` (fails if any is missing, malformed or a test ID); the `ADS_RELEASE_JSON` secret below is no longer used and can be deleted. Defaults: `ads` = `with-ads`, `version_code` = `5` (0.3.0).
+
 What CI produces automatically on every push and PR:
 - **Debug APK** (`legend-arrow-debug-apk`): debug-signed, uses Google test ad IDs, installs on any emulator or phone for testing.
 - **Release AAB rehearsals**: the real release pipeline (release export, bundletool validation, manifest/ABI/16 KB checks, expected versionCode, SHA-256), with ads and without ads, signed with a **throwaway key**. They prove the release build works. **Never upload them to Play**: their key is not your upload key.
@@ -57,7 +59,7 @@ You need `keytool`, which ships with Java. Android Studio includes one.
    | `ANDROID_UPLOAD_KEYSTORE_BASE64` | paste the clipboard from step 1 |
    | `ANDROID_UPLOAD_KEYSTORE_PASSWORD` | the keystore password |
    | `ANDROID_UPLOAD_KEY_ALIAS` | `upload` |
-   | `ADS_RELEASE_JSON` *(later, only for ads)* | the contents of `ads_release.json` (`docs/ADS_AND_PRIVACY.md`) |
+   | *(0.3.0: no secret for ads)* | AdMob IDs are repository **variables** `ADMOB_*` (`docs/ADS_V0_3.md` §4); `ADS_RELEASE_JSON` is obsolete |
 
    You can use **Settings → Secrets and variables → Actions → Repository secrets** instead; the workflow reads either.
 4. Clear the clipboard: `Set-Clipboard -Value $null`.
@@ -67,8 +69,8 @@ GitHub stores secrets encrypted, masks them in logs, and never shows them again.
 ## 3. Build the signed AAB
 
 1. GitHub → **Actions → Release AAB → Run workflow** (branch `main`).
-   - **ads**: `without-ads` until AdMob is set up. The ads SDK, the Google libraries and the AdMob manifest entry are left out entirely, and hints stay free-only. Use `with-ads` once `ADS_RELEASE_JSON` exists.
-   - **version_code**: the `version/code` in `export_presets.cfg` (currently `2`, versionName 0.1.1). The run fails if the bundle has a different versionCode.
+   - **ads**: `without-ads` until AdMob is set up. The ads SDK, the Google libraries and the AdMob manifest entry are left out entirely, and hints stay free-only. From 0.3.0 use `with-ads` (default): the AdMob IDs come from the `ADMOB_*` repository variables.
+   - **version_code**: the `version/code` in `export_presets.cfg` (currently `5`, versionName 0.3.0). The run fails if the bundle has a different versionCode.
 2. If you set required reviewers, approve the run.
 3. When it's green, download the artifact `legend-arrow-release-aab-vc2-…`. It contains:
    - `legend-arrow-release.aab`: upload this one;

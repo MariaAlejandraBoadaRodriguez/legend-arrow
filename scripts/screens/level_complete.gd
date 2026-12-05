@@ -67,8 +67,8 @@ func _on_retry() -> void:
 
 
 ## Next: an earned awakening first (it is the reward), then the following
-## level in campaign order if it is open, else the level list. Between levels
-## is the only place an interstitial may appear; nothing waits for it.
+## level in campaign order if it is open, else the level list. This is one of
+## the two interstitial slots (D-63); nothing waits for it.
 func _on_next() -> void:
 	var pending := Game.progression.pending_awakening()
 	if pending != "":
@@ -76,7 +76,7 @@ func _on_next() -> void:
 		return
 	var nxt := next_level_after(level_id)
 	if nxt != "":
-		Game.ads.maybe_show_interstitial(InterstitialPolicy.CONTEXT_BETWEEN_LEVELS)
+		Game.ads.maybe_show_interstitial(InterstitialPolicy.CONTEXT_RESULTS_NEXT)
 		Game.go("puzzle", {"level_id": nxt}, true)
 	else:
 		Game.leave()

@@ -14,6 +14,10 @@ var status := "unknown"
 var can_request_ads := false
 var privacy_options_required := false
 var last_error := ""
+## IAB TCF values UMP stores (0.3.0 tests): -1 / "" when absent.
+var gdpr_applies := -1
+var tcf_purpose_1 := ""
+var updates := 0   # consent_info_updated callbacks received this launch
 
 
 func _init(p_provider: AdProvider) -> void:
@@ -47,6 +51,9 @@ func _on_info(info: Dictionary) -> void:
 	status = str(info.get("status", "unknown"))
 	can_request_ads = bool(info.get("can_request_ads", false))
 	privacy_options_required = bool(info.get("privacy_options_required", false))
+	gdpr_applies = int(info.get("gdpr_applies", -1))
+	tcf_purpose_1 = str(info.get("tcf_purpose_1", ""))
+	updates += 1
 	changed.emit()
 
 

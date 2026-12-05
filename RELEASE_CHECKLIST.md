@@ -1,3 +1,34 @@
+# Release checklist — Legend Arrow 0.3.0 (versionCode 5), real AdMob ads
+
+> **Status: READY.** Item 4 FAILS on the API 36 tablet emulator only (Google No fill), accepted by the owner (D-67); its condition, item 11 (owner's Lenovo tablet), PASSED on 2026-12-05. Latest PR CI: runs 47410919838 / 47410906719 on `8ce7e3c`, all green except API 36 (No fill). Details: `QA_REPORT.md`. Latest evidence: runs 47397917102 / 47397907443 on `57e83a1` (API 26 + 34 green, API 36 No fill only). Earlier evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | versionCode 5 / versionName 0.3.0, package `com.mariaalejandraboada.legendarrow` (APK + both AABs) | PASS | [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`: "versionCode is 5" in both rehearsals |
+| 2 | 13+ requests: no child-directed / under-age tags, max ad content rating T; advertising ID declared | PASS | GUT + Kotlin `AdSettingsTest`; AAB "advertising-ID permission declared" |
+| 3 | UMP consent: EEA form appears, accept/decline applied, changeable from Settings; non-EEA no form; US state opt-out from Settings | PASS (API 26, 34, 36) | `ads_real_consent_*`, [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
+| 4 | Rewarded hint (exactly once, timer held, backgrounding) and interstitial cadence with the **real SDK** on phones and tablets | **FAIL** on API 36 tablet emulator (Google No fill; latest PR run: ad filled but could not be closed) — **accepted by owner (D-67)**, conditional on item 11; PASS on API 26, API 34 and API 34 at tablet size | `ads_real_rewarded`, `ads_real_interstitial`; mock cadence PASS on all 3 |
+| 5 | No-fill / offline fallback, no ads during tutorial/puzzle/awakening/launch/Back, every 4 first-time dragons, 180 s / 120 s gates, no banner/app-open | PASS | GUT 273/273 + `cadence_a/b` on 3 emulators + desktop |
+| 6 | With-ads AAB from the real `ADMOB_*` variables: owner's IDs in, **no Google test ID anywhere**, test-ID file not packaged | PASS | AAB report, [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
+| 7 | Release fails if a variable is missing/malformed or a test ID | PASS | `tools/test_write_ads_config.sh` 16/16 (CI + local) |
+| 8 | targetSdk 36, arm64-v8a + armeabi-v7a, 16 KB pages, not debuggable | PASS | AAB report |
+| 9 | Permissions exactly = `tools/permissions_with_ads.txt` (incl. AD_ID); no-ads build = `permissions_no_ads.txt` | PASS | AAB reports |
+| 10 | No committed secrets or real AdMob IDs (`check_no_secrets.sh`) | PASS | CI job "Godot import…" and the export job |
+| 11 | Owner's Lenovo tablet: consent form, test ads, timer, rating | **PASS** (owner, 2026-12-05) | Lenovo Tab P12 TB370FU, Android 15, Canada; `DEVICE_TEST.md` Part C steps 1–7 all OK (`QA_REPORT.md` "Physical device") |
+| 12 | Privacy policy (AdMob, UMP, advertising ID, 13+) live on GitHub Pages | OWNER | `docs/privacy.html` goes live when this PR is merged |
+| 13 | Play Console: Ads = Yes, Advertising ID = Yes, Data safety per `docs/store/DATA_SAFETY_ADS.md`, target audience 13+ | OWNER | |
+| 14 | Regression: 13 journeys on 3 emulators, desktop E2E, screen matrix | PASS | [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38` |
+
+## Owner actions before uploading 0.3.0
+1. ~~Decide on item 4~~ — done: option (a), D-67.
+2. ~~Run `docs/DEVICE_TEST.md` part C~~ — done, all PASS (2026-12-05). Was: run it on the Lenovo tablet with this build's debug APK (test ads) and send the results.
+3. Merge the PR so `privacy.html` goes live; complete Play Console items 13.
+4. Only then: `release.yml` → ads `with-ads`, version_code `5`.
+
+---
+
+# 0.2.1 checklist (kept for reference)
+
 # Release checklist — Legend Arrow 0.2.1 (versionCode 4)
 
 > **Status (0.2.1): all items PASS or OWNER.** Item 18 (full-storage save) is PASS, so the 0.2.0 production block is lifted. Evidence: [push 44932357054](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44932357054), [PR 44932382693](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44932382693) on `8004176`.
@@ -14,7 +45,7 @@ Statuses:
 | 1 | Reproducible builds, pinned dependencies | PASS | Godot 4.7.2 by SHA-256; GUT vendored; Gradle wrapper; GMA 24.4.0 / UMP 3.2.0; bundletool 1.18.1 by SHA-256; rembg 2.0.67 + model by SHA-256; Actions pinned by commit |
 | 2 | Package identity, version | PASS | `com.mariaalejandraboada.legendarrow`, versionCode 4, versionName 0.2.1 (APK + both AABs, "versionCode is 4"), [push 44932357054](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44932357054), [PR 44932382693](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/44932382693) on `8004176` |
 | 3 | Target API, ABIs, 16 KB pages | PASS | targetSdk 36; arm64-v8a + armeabi-v7a; 16 KB ELF + zip alignment |
-| 4 | No new permissions | PASS | merged-manifest audit against `tools/permissions_allowlist.txt` (v0.1 baseline) |
+| 4 | No new permissions | PASS | merged-manifest audit against `tools/permissions_allowlist.txt` (v0.1 baseline; replaced by exact-match `tools/permissions_{with,no}_ads.txt` in 0.3.0, D-57) |
 | 5 | Test config separate from production | PASS | debug/CI use Google test IDs only; a real release refuses test or missing IDs |
 | 6 | No committed secrets | PASS | `check_no_secrets` in CI |
 | 7 | Signing-certificate SHA-256 printed for comparison with Play Console | PASS | `aab_report.txt`, run 44464519633 (check fails if missing) |

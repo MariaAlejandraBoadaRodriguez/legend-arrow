@@ -1,0 +1,6 @@
+{
+  "_comment": "Google's official public sample AdMob IDs (never serve live ads). Debug/CI builds only: the release AAB preset excludes this file (D-65).",
+  "app_id": "ca-app-pub-3940256099942544~3347511713",
+  "rewarded_unit": "ca-app-pub-3940256099942544/5224354917",
+  "interstitial_unit": "ca-app-pub-3940256099942544/1033173712"
+}

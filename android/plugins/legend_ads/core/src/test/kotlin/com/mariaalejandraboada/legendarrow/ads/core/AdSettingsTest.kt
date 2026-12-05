@@ -58,4 +58,31 @@ class AdSettingsTest {
         assertTrue(s.restricted)
         assertTrue(s.errors().any { it.contains("audience") })
     }
+
+    @Test fun adultAudienceTeenRatingNoChildFlags() {
+        val s = AdSettings.parse("""{"audience":"adult","child_directed":false,"under_age_of_consent":false,"max_ad_content_rating":"T",$testUnits,"test":true}""")
+        assertFalse(s.childDirected)
+        assertFalse(s.underAgeOfConsent)
+        assertEquals("T", s.maxAdContentRating)
+    }
+
+    @Test fun adultRatingIsCappedAtTeen() {
+        val s = AdSettings.parse("""{"audience":"adult","child_directed":false,"under_age_of_consent":false,"max_ad_content_rating":"MA",$testUnits,"test":true}""")
+        assertEquals("T", s.maxAdContentRating)
+    }
+
+    @Test fun adultFlagsMissingStayRestrictive() {
+        val s = AdSettings.parse("""{"audience":"adult",$testUnits,"test":true}""")
+        assertTrue(s.childDirected && s.underAgeOfConsent)
+    }
+
+    @Test fun debugGeographyAndResetOnlyInTestConfig() {
+        val t = AdSettings.parse("""{"audience":"adult",$testUnits,"test":true,"debug_geography":"EEA","reset_consent":true}""")
+        assertEquals("EEA", t.debugGeography)
+        assertTrue(t.resetConsent)
+        val r = AdSettings.parse("""{"audience":"adult","rewarded_unit":"ca-app-pub-1/2","interstitial_unit":"ca-app-pub-1/3","test":false,"debug_geography":"EEA","reset_consent":true}""")
+        assertEquals("", r.debugGeography)
+        assertFalse(r.resetConsent)
+        assertEquals("", AdSettings.parse("""{"audience":"adult",$testUnits,"test":true,"debug_geography":"MARS"}""").debugGeography)
+    }
 }

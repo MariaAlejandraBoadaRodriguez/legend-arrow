@@ -7,7 +7,9 @@
 #   Signed release without ads (no AdMob account yet): upload key in env,
 #   ads plugin and Google SDKs left out of the build, no ads_release.json:
 #     scripts/export_release.sh --no-ads
-#   CI rehearsal (never uploaded): throwaway key, test ads config, ads disabled:
+#   CI rehearsal (never uploaded): throwaway key; with ads it uses the same
+#   ads_release.json as a release, written from the owner's repository
+#   variables by scripts/write_ads_config.sh (D-65):
 #     scripts/export_release.sh --rehearsal [--no-ads]
 #
 # EXPECT_VERSION_CODE (optional) makes the run fail unless the bundle carries
@@ -42,9 +44,12 @@ mkdir -p "$OUT_DIR"
 # Templates + editor settings + debug keystore are shared with the debug export.
 SKIP_DEBUG_EXPORT=1 "$ROOT/scripts/export_android.sh" >/dev/null
 
+if (( NO_ADS )); then
+  [[ ! -f "$ROOT/ads_release.json" ]] || { echo "!! --no-ads build must not have ads_release.json" >&2; exit 1; }
+else
+  [[ -f "$ROOT/ads_release.json" ]] || { echo "!! ads_release.json missing: run scripts/write_ads_config.sh (ADMOB_* variables); use --no-ads for a build without ads" >&2; exit 1; }
+fi
 if (( REHEARSAL )); then
-  (( NO_ADS )) || export LEGEND_RELEASE_REHEARSAL=1
-  [[ ! -f "$ROOT/ads_release.json" ]] || { echo "!! rehearsal must not use ads_release.json" >&2; exit 1; }
   KEY="$ROOT/build/rehearsal-upload.keystore"   # throwaway, regenerated per run
   rm -f "$KEY"
   PASS="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
@@ -58,9 +63,6 @@ else
   : "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?}"
   : "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?}"
   [[ -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ]] || { echo "!! keystore file not found" >&2; exit 1; }
-  if (( ! NO_ADS )); then
-    [[ -f "$ROOT/ads_release.json" ]] || { echo "!! ads_release.json missing (docs/ADS_AND_PRIVACY.md); use --no-ads for a build without ads" >&2; exit 1; }
-  fi
 fi
 
 rm -f "$AAB"
@@ -100,23 +102,76 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
   if (( NO_ADS )); then
     check "no AdMob app id in manifest (ads not included)" '! grep -q "com.google.android.gms.ads.APPLICATION_ID" <<<"$manifest"'
     check "no Google Mobile Ads / LegendAds code packaged" '! unzip -p "$AAB" "base/dex/*.dex" 2>/dev/null | grep -aqE "com/google/android/gms/ads/MobileAds|LegendAdsPlugin"'
-  elif (( ! REHEARSAL )); then
-    check "release AdMob app id is not a Google test id" '! grep -q "ca-app-pub-3940256099942544" <<<"$manifest"'
+  else
+    # 0.3.0 with-ads (D-65): the owner's IDs in, Google's test IDs out.
+    rel_app="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["app_id"])' "$ROOT/ads_release.json")"
+    rel_units="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["rewarded_unit"]); print(d["interstitial_unit"])' "$ROOT/ads_release.json")"
+    man_app="$(grep -oE 'com.google.android.gms.ads.APPLICATION_ID"[^>]*android:value="[^"]+"' <<<"$manifest" | sed -E 's/.*android:value="([^"]+)"/\1/' | head -1)"
+    check "manifest AdMob app id is the owner's (publisher pub-1886828914694492, from ads_release.json)" \
+      '[[ -n "$man_app" && "$man_app" == "$rel_app" && "$man_app" == ca-app-pub-1886828914694492~* ]]'
+    entries="$(unzip -Z1 "$AAB")"
+    echo "ads config entries: $(grep -E 'ads_release|ads_test_ids' <<<"$entries" | tr '\n' ' ')"
+    # Godot packs game files in the install-time asset pack (run 47283231582).
+    check "ads_release.json packaged (install-time asset pack)" 'grep -qx "assetPackInstallTime/assets/ads_release.json" <<<"$entries"'
+    check "test-ID file NOT packaged (config/ads_test_ids.json)" '! grep -q "ads_test_ids.json" <<<"$entries"'
+    # Every entry, uncompressed (tools/scan_ad_ids.py): a positive control
+    # first (both real unit IDs found = the scan reads asset contents), then
+    # no Google test ID anywhere. Owner IDs are redacted in the log.
+    scan="$(python3 "$ROOT/tools/scan_ad_ids.py" "$AAB" --owner-publisher ca-app-pub-1886828914694492)"
+    echo "AdMob IDs in the bundle (entry, id; owner's redacted):"; sed 's/^/  /' <<<"$scan"
+    found_units="$(python3 - "$AAB" "$ROOT/ads_release.json" <<'PY'
+import json, sys, zipfile
+d = json.load(open(sys.argv[2])); want = {d["rewarded_unit"].encode(), d["interstitial_unit"].encode()}
+z = zipfile.ZipFile(sys.argv[1]); seen = set()
+for i in z.infolist():
+    b = z.read(i)
+    seen |= {w for w in want if w in b}
+print(len(seen))
+PY
+)"
+    check "scan finds the owner's 2 ad unit IDs in the bundle (scan works)" '[[ "$found_units" == 2 ]]'
+    check "NO Google test app/unit ID anywhere in the bundle" '! grep -qE "ca-app-pub-3940256099942544[~/]" <<<"$scan"'
+    # The only other ID allowed: Google's all-zero placeholder, only in dex
+    # code, and only if the Google Mobile Ads / UMP library in this build's
+    # Gradle cache provably contains it (run 47283231582 found it in
+    # classes.dex). Anything else, anywhere, fails.
+    PLACEHOLDER="ca-app-pub-0000000000000000~0000000000"
+    others="$(grep -v $'\tOWNER:' <<<"$scan" | grep . || true)"
+    unexplained="$(grep -vE "^base/dex/classes[0-9]*\.dex"$'\t'"$PLACEHOLDER\$" <<<"$others" | grep . || true)"
+    if grep -q "$PLACEHOLDER" <<<"$others"; then
+      src="$(python3 "$ROOT/tools/find_in_gradle_aars.py" "$PLACEHOLDER" || true)"
+      echo "all-zero placeholder app id found in: ${src:-NO Google library in the Gradle cache}"
+      [[ -n "$src" ]] || unexplained+=$'\n'"placeholder not traced to a Google library"
+    fi
+    [[ -z "$unexplained" ]] || { echo "unexplained AdMob IDs:"; sed 's/^/  /' <<<"$unexplained"; }
+    check "no other publisher's app/unit ID in the bundle (Google SDK's all-zero placeholder traced and allowed)" '[[ -z "$unexplained" ]]'
   fi
   check "targetSdk >= 35 (Play requirement)" '[[ -n "$target" && "$target" -ge 35 ]]'
   check "release build is not debuggable" '! grep -q "android:debuggable=\"true\"" <<<"$manifest"'
-  check "no AD_ID / Privacy Sandbox ad permissions" '! grep -qE "permission.AD_ID|ACCESS_ADSERVICES" <<<"$manifest"'
-  # Merged-manifest permission audit: nothing beyond the v0.1 baseline.
+  check "no Privacy Sandbox ad permissions" '! grep -q "ACCESS_ADSERVICES" <<<"$manifest"'
+  if (( NO_ADS )); then
+    check "no advertising-ID permission (no-ads build)" '! grep -q "permission.AD_ID" <<<"$manifest"'
+  else
+    check "advertising-ID permission declared (with-ads, 13+, D-59)" 'grep -q "com.google.android.gms.permission.AD_ID" <<<"$manifest"'
+  fi
+  # Merged-manifest permission audit (v0.3): EXACT match against the list for
+  # this build mode. Anything extra or missing fails.
+  perm_list="$ROOT/tools/permissions_$([[ $NO_ADS == 1 ]] && echo no_ads || echo with_ads).txt"
   perms="$(grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<<"$manifest" | sed -E 's/.*android:name="([^"]+)".*/\1/' | sort -u)"
   echo "permissions:"; sed 's/^/  /' <<<"$perms"
-  allowed="$(grep -v '^#' "$ROOT/tools/permissions_allowlist.txt" | sed "s/{pkg}/$pkg/" | sort -u)"
-  extra="$(comm -23 <(echo "$perms") <(echo "$allowed") | grep . || true)"
-  [[ -z "$extra" ]] || echo "  not in tools/permissions_allowlist.txt: $extra"
-  check "no permissions beyond the v0.1 baseline" '[[ -z "$extra" ]]'
+  expected="$(grep -vE '^(#|$)' "$perm_list" | sed "s/{pkg}/$pkg/" | sort -u)"
+  extra="$(comm -23 <(echo "$perms") <(echo "$expected") | grep . || true)"
+  missing="$(comm -13 <(echo "$perms") <(echo "$expected") | grep . || true)"
+  [[ -z "$extra" ]] || echo "  not in $(basename "$perm_list"): $extra"
+  [[ -z "$missing" ]] || echo "  in $(basename "$perm_list") but not in the manifest: $missing"
+  check "permissions exactly match $(basename "$perm_list")" '[[ -z "$extra" && -z "$missing" ]]'
   files="$(unzip -l "$AAB" | awk '{print $4}')"
   check "arm64-v8a native libs" 'grep -q "^base/lib/arm64-v8a/.*\.so$" <<<"$files"'
   check "armeabi-v7a native libs (32-bit phones)" 'grep -q "^base/lib/armeabi-v7a/.*\.so$" <<<"$files"'
-  check "no tests/tools/docs packaged" '! grep -qE "^base/assets/(tests|tools|docs|addons/gut)/" <<<"$files"'
+  # Game files live in the install-time asset pack, not base/assets (run
+  # 47283231582); check both, and that the pack exists so this can't pass empty.
+  check "game files in the install-time asset pack (>= 100 files)" '(( $(grep -c "^assetPackInstallTime/assets/." <<<"$files") >= 100 ))'
+  check "no tests/tools/docs packaged" '! grep -qE "^(base|assetPackInstallTime)/assets/(tests|tools|docs|addons/gut)/" <<<"$files"'
   # Universal APK from the bundle -> same identity / 16 KB / signature checks.
   rm -rf "$OUT_DIR/universal"
   mkdir -p "$OUT_DIR/universal"
@@ -125,7 +180,7 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; 
     --ks-pass="pass:$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" >/dev/null
   unzip -q -o "$OUT_DIR/universal/u.apks" universal.apk -d "$OUT_DIR/universal"
   check "universal APK from bundle passes check_apk (release)" \
-    'EXPECT_ADS_PLUGIN=0 "$ROOT/scripts/check_apk.sh" "$OUT_DIR/universal/universal.apk" > "$OUT_DIR/universal/apk_report.txt"'
+    'EXPECT_ADS_PLUGIN=0 EXPECT_AD_ID=$((1 - NO_ADS)) "$ROOT/scripts/check_apk.sh" "$OUT_DIR/universal/universal.apk" > "$OUT_DIR/universal/apk_report.txt"'
   # Download size per device configuration (spec §14: <= 120 MB per delivery).
   bt build-apks --bundle="$AAB" --output="$OUT_DIR/universal/split.apks" \
     --ks="$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" --ks-key-alias="$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \

@@ -71,21 +71,19 @@ class LegendAdsExport extends EditorExportPlugin:
 	## and fail loudly if it is missing or invalid.
 	func _get_android_manifest_application_element_contents(_platform: EditorExportPlatform, debug: bool) -> String:
 		var config := AdConfig.load_for_build(debug)
+		# 0.3.0 (D-65): every with-ads release export, CI rehearsals included,
+		# needs a valid ads_release.json (scripts/write_ads_config.sh); there is
+		# no test-ID fallback for release exports any more.
 		if not debug and not config.release_errors().is_empty():
-			# CI rehearsal AABs (never uploaded) keep Google's test app id so the
-			# SDK starts; the release build still refuses every ad request.
-			if OS.get_environment("LEGEND_RELEASE_REHEARSAL") == "1":
-				print("LegendAds: release REHEARSAL export, no ads_release.json: ads stay disabled")
-			else:
-				push_error("LegendAds: release export without valid ads_release.json: %s" % str(config.release_errors()))
+			push_error("LegendAds: release export without valid ads_release.json: %s" % str(config.release_errors()))
 		return '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="%s"/>' % config.app_id
 
-	## Mixed audience with child/unknown treatment: strip the advertising-ID
-	## and Privacy Sandbox (ad id, attribution, topics) permissions the ads SDK
-	## merges in (Families policy; spec §15, §17). WorkManager's WAKE_LOCK and
-	## FOREGROUND_SERVICE stay; they carry no identifiers.
+	## 0.3.0 (D-58/D-59): 13+ audience, so the advertising ID permission
+	## (com.google.android.gms.permission.AD_ID) merged in by the ads SDK is
+	## KEPT. The Privacy Sandbox permissions (ad id, attribution, topics) stay
+	## removed: not needed, and tools/permissions_with_ads.txt is an exact list.
+	## WorkManager's WAKE_LOCK and FOREGROUND_SERVICE stay.
 	const REMOVED_PERMISSIONS := [
-		"com.google.android.gms.permission.AD_ID",
 		"android.permission.ACCESS_ADSERVICES_AD_ID",
 		"android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
 		"android.permission.ACCESS_ADSERVICES_TOPICS",

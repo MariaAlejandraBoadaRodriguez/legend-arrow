@@ -22,9 +22,11 @@ class AdCodesTest {
         assertEquals("unknown", AdCodes.consentStatus(-1))
     }
 
-    @Test fun consentJsonCarriesOnlyThreeFields() {
+    // 0.3.0 (D-65): exactly these five fields, still no identifier. The two
+    // TCF fields are a GDPR flag and one consent bit (accept vs decline).
+    @Test fun consentJsonCarriesOnlyTheseFields() {
         val o = JSONObject(ConsentJson.build(AdCodes.CONSENT_REQUIRED, false, true))
-        assertEquals(setOf("status", "can_request_ads", "privacy_options_required"), o.keys().asSequence().toSet())
+        assertEquals(setOf("status", "can_request_ads", "privacy_options_required", "gdpr_applies", "tcf_purpose_1"), o.keys().asSequence().toSet())
         assertEquals("required", o.getString("status"))
         assertFalse(o.getBoolean("can_request_ads"))
         assertTrue(o.getBoolean("privacy_options_required"))

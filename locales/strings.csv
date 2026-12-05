@@ -82,7 +82,7 @@ PRIVACY_TITLE,Privacy
 PRIVACY_SUBTITLE,Play without an account.
 PRIVACY_OFFLINE,Your game stays playable offline.
 PRIVACY_NO_ACCOUNT,No email or account required.
-PRIVACY_ADS,Ads are optional and only give extra hints.
+PRIVACY_ADS,Ads by Google. Watch one only if you want an extra hint. A short ad may appear between puzzles, never during one.
 CREDITS_BODY,"Legend Arrow. Game, art, sound and code made for this project. Typeface: Inter (SIL Open Font License). Engine: Godot (MIT)."
 RETRY,Retry
 NEXT,Next

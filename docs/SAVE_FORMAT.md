@@ -2,7 +2,7 @@
 
 File `user://save.json` (+ `.tmp`, `.bak`, `.corrupt`). Envelope: `{"format":"legend_arrow_save","sha256":<hex of payload>,"payload":<JSON text>}`.
 
-Payload keys: `schema_version`, `levels{id:{completed,best_time_ms?,best_stars?}}` (v0.2 level id = dragon id), `creatures{id:{unlocked,awakening_seen}}`, `transactions{"complete:<level>"|"unlock:<creature>":true}`, `in_progress{level_id,removed[],completed,elapsed_ms,timer_started,hints_used}`, `hints{free_used{level:n},ad_entitlements}`, `ad_receipts{presentation_id:true}`, `tutorial_done`, `settings{music_volume,sfx_volume,creature_volume,reduce_motion,haptics}` (a `language` key written by v0.1 is dropped on load, D-41).
+Payload keys: `schema_version`, `levels{id:{completed,best_time_ms?,best_stars?}}` (v0.2 level id = dragon id), `creatures{id:{unlocked,awakening_seen}}`, `transactions{"complete:<level>"|"unlock:<creature>":true}`, `in_progress{level_id,removed[],completed,elapsed_ms,timer_started,hints_used}`, `hints{free_used{level:n},ad_entitlements}`, `ad_receipts{presentation_id:true}`, `ads{dragons_since_interstitial}` (0.3.0, D-63: first-time dragon completions since the last interstitial; a 0.2.x save without it starts at 0, no schema bump), `tutorial_done`, `settings{music_volume,sfx_volume,creature_volume,reduce_motion,haptics}` (a `language` key written by v0.1 is dropped on load, D-41).
 
 Not stored: advertising identifiers, consent details, names, ages, tap streams.
 

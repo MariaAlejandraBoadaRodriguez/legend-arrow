@@ -1,6 +1,31 @@
 # Progress
 
-_Last updated: 2026-11-21 (0.2.1 in progress: save hardening, storage-full message, manifest, release cache)_
+_Last updated: 2026-12-04 (0.3.0 phase 2 done; one gate FAILS, owner decision)_
+
+## 0.3.0 — phase 2: READY (API 36 No fill accepted, D-67; tablet check PASS 2026-12-05)
+- 2026-12-05: owner's tablet check (Lenovo Tab P12, Android 15, Canada) ALL PASS → D-67 condition met. Latest CI on `8ce7e3c`: runs 47410919838 / 47410906719 green except API 36 (No fill). 2026-12-05: owner accepted the API 36 UMP "Error making request." (run 47461923930) under D-67; consent retry → 0.3.1 backlog. Final PR CI on `da21373`: API 26 + 34 green in both runs. Next: merge PR #11 (privacy.html goes live), then owner runs `release.yml` (with-ads, version_code 5).
+Evidence [CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`; details `QA_REPORT.md`, `RELEASE_CHECKLIST.md`, D-65/D-66.
+- Done: versionCode 5 / 0.3.0; `write_ads_config.sh` from the `ADMOB_*` variables (16-case self-test); test IDs only in debug; with-ads AAB scan (no test ID, owner IDs present); 13+ / rating T / AD_ID; interstitial cadence D-63 + Continue slot; real-SDK E2E (`ads_real_*`) for UMP EEA / decline / other / US, rewarded and interstitial; cadence journeys; tablet-size real-ads step on API 34.
+- PASS: GUT 273/273; Kotlin plugin; desktop E2E; screen matrix; API 26 + API 34 all journeys incl. real ads; both AAB rehearsals (with ads 48.8 MB, no ads 45.6 MB).
+- FAIL: API 36 tablet emulator, real rewarded + interstitial → Google "No fill" (6 runs; consent PASS there). Owner chooses option (a)/(b)/(c) in QA_REPORT "Open gate".
+- BLOCKED: owner's Lenovo tablet (`docs/DEVICE_TEST.md`).
+- Owner chose option (a) for API 36 (D-67): accepted exception, release conditional on the tablet check (`DEVICE_TEST.md` part C). PR run 47321914322: API 36 filled but the ad could not be closed (new, under diagnosis); push run 47321879608: API 26 consent host action hung once (intermittent). Diagnostics added to `android_e2e.sh`.
+- Owner: delete the obsolete `ADS_RELEASE_JSON` secret; merge the PR (privacy.html goes live); Play Console Ads / Advertising ID / Data safety; do **not** run `release.yml` until every gate is PASS.
+
+Next command: `scripts/verify_all.sh` after the owner's decision.
+
+## 0.3.0 — real AdMob ads: phase 1 DONE
+Owner scope 2026-12-04 (D-55): AdMob only, no IAP. Production = 0.2.1 / vc 4, no ads. Branch `claude/beautiful-shannon-omax2t`.
+- Done: audit + proposed placements + AdMob units + GitHub variable names + open questions (`docs/ADS_V0_3.md`); D-55…D-57; `docs/privacy.html` rewritten for AdMob/UMP (effective 2026-12-04, 0.3.0+); `docs/store/DATA_SAFETY_ADS.md` (Ads, Advertising ID, Target audience, Data safety screens in order); exact-match permissions audit per mode (`tools/permissions_with_ads.txt`, `tools/permissions_no_ads.txt`, `export_release.sh`).
+- Verified locally: exact-match logic on 5 synthetic manifests (2 PASS, 3 expected FAIL); `bash -n scripts/export_release.sh`; `tools/check_english_only.py`; `scripts/check_no_secrets.sh`. The new audit has **NOT RUN** on a real AAB: CI [run 47268819928](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47268819928) @ `c56f4f2` → job "Export Android debug APK" **FAIL (infrastructure)**: Gradle and template caches had expired (`Cache not found … gradle-export-…`), and Maven Central answered **429 Too Many Requests** resolving `kotlin-gradle-plugin:2.1.21` during the *debug* APK export, before either AAB rehearsal started; emulator E2E skipped as a consequence. Godot tests, Kotlin plugin, Play assets, screen matrix, desktop E2E tablet: PASS in the same run. Not re-run (owner rule: no retries without her say).
+- Not verified: Google's data-disclosure and Families pages (blocked by this environment's network); the owner must compare `DATA_SAFETY_ADS.md` with them.
+- Owner answered 2026-12-04 → D-58…D-62: audience 13+ (no TFCD/TFUA), AD_ID kept, max rating PG, interstitials enabled (max 2/session), EEA form must appear + non-EEA + US states tests. Docs updated (`ADS_V0_3.md` §2/3/5 incl. exact AdMob Privacy & messaging and Blocking controls steps, `privacy.html`, `DATA_SAFETY_ADS.md`); export plugin no longer strips AD_ID; exact with-ads permission list now includes AD_ID; `check_apk.sh`/`export_release.sh` require AD_ID in ads builds and forbid it in no-ads builds (local check of the list logic: 6-permission set PASS, old 5-permission set FAIL as intended; real AAB: NOT RUN yet, next CI run).
+- Owner 2nd answer 2026-12-04 → **D-63** (supersedes D-61): interstitial after every 4 first-time dragon completions (first after world 1's 4th), no session cap, 180 s gap, 120 s after launch, only if loaded, replays don't count; rewarded unchanged; no banner/app-open. Test list T1–T17 in `ADS_V0_3.md` §6.
+- Owner next: create the 2 ad units, publish the GDPR + US state messages, set Blocking controls, set the 4 repository variables, then confirm.
+- Phase 2 (only after the owner confirms): wire variables in `release.yml` with the fail rules of D-56, versionCode 5 / 0.3.0 in both presets, audience `adult` + PG (GDScript + Kotlin `AdSettings`), UMP debug geography for tests, interstitial cadence every 4 first-time dragons + gates (D-63), tests T1–T17 (`ADS_V0_3.md` §6), `PRIVACY_ADS` string, emulator E2E with test ads, with-ads release rehearsal, QA_REPORT + RELEASE_CHECKLIST.
+
+Next command: none until the owner replies; then `scripts/verify_all.sh`.
+
 
 ## 0.2.1 — in progress (versionCode 4)
 Owner scope (2026-11-21), nothing else: (1) save hardening from `save-hardening-experimental` (verified write, retry now + in the background, real full-storage CI check `scripts/enospc_check.sh`); (2) non-blocking "Storage full. Free up some space to save your progress." message (`StorageStatus`, `StorageBanner`, 10 MB threshold, D-52) with tests and screen 20 in the matrix; (3) `android.hardware.screen.portrait` not required + release check for required features (D-53); (4) release workflow Gradle cache fallback (D-54); (5) promo video files (docs only).

@@ -253,15 +253,52 @@ func test_privacy_options_entry() -> void:
 	assert_false(other.consent.show_privacy_options(), "not required -> app's own page")
 
 
-func test_unknown_audience_is_restricted() -> void:
+## 0.3.0 (D-58, D-64): 13+ audience, not child-directed, rating T.
+func test_shipped_audience_is_13_plus_teen_rating() -> void:
 	ads.start()
 	var cfg: Dictionary = mock.config
-	assert_eq(cfg.audience, "unknown")
-	assert_true(cfg.child_directed)
-	assert_true(cfg.under_age_of_consent)
-	assert_eq(cfg.max_ad_content_rating, "G")
+	assert_eq(cfg.audience, "adult")
+	assert_false(cfg.child_directed)
+	assert_false(cfg.under_age_of_consent)
+	assert_eq(cfg.max_ad_content_rating, "T")
 	assert_true(cfg.test, "debug/CI use test IDs")
-	assert_eq(cfg.rewarded_unit, AdConfig.TEST_REWARDED_ID)
+	assert_eq(cfg.rewarded_unit, AdConfig.test_ids().rewarded_unit)
+	assert_false(cfg.has("debug_geography"), "no debug geography unless asked")
+
+
+func test_child_or_unknown_audience_would_still_be_restricted() -> void:
+	var cfg := AdConfig.test_config()
+	cfg.audience = "unknown"
+	var d := cfg.to_provider_dict()
+	assert_true(d.child_directed and d.under_age_of_consent)
+	assert_eq(d.max_ad_content_rating, "G")
+
+
+func test_test_ids_come_from_the_debug_only_file() -> void:
+	var ids := AdConfig.test_ids()
+	assert_eq(ids.app_id, "ca-app-pub-3940256099942544~3347511713")
+	assert_eq(ids.rewarded_unit, "ca-app-pub-3940256099942544/5224354917")
+	assert_eq(ids.interstitial_unit, "ca-app-pub-3940256099942544/1033173712")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var aab := presets.substr(presets.find("[preset.1]"))
+	assert_string_contains(aab, 'name="Android AAB"')
+	assert_string_contains(aab.substr(0, aab.find("[preset.1.options]")), "config/ads_test_ids.json\"", "AAB excludes the test IDs")
+	assert_string_contains(aab.substr(0, aab.find("[preset.1.options]")), "ads_release.json", "AAB packs the release config")
+
+
+func test_debug_geography_only_in_test_configs() -> void:
+	var t := AdConfig.test_config()
+	t.debug_geography = "EEA"
+	t.reset_consent = true
+	assert_eq(t.to_provider_dict().debug_geography, "EEA")
+	assert_true(t.to_provider_dict().reset_consent)
+	t.debug_geography = "MARS"
+	assert_false(t.to_provider_dict().has("debug_geography"))
+	var r := AdConfig.from_dict({"audience": "adult"})
+	r.debug_geography = "EEA"
+	r.reset_consent = true
+	assert_false(r.to_provider_dict().has("debug_geography"), "never in a release config")
+	assert_false(r.to_provider_dict().has("reset_consent"))
 
 
 func test_unavailable_provider_never_rewards() -> void:
@@ -285,10 +322,15 @@ func test_release_config_validation() -> void:
 	var good := AdConfig.from_dict({"app_id": "ca-app-pub-1111111111111111~2222222222",
 		"rewarded_unit": "ca-app-pub-1111111111111111/3333333333",
 		"interstitial_unit": "ca-app-pub-1111111111111111/4444444444",
-		"audience": "unknown", "consent_configured": true})
+		"audience": "adult", "consent_configured": true})
 	assert_eq(good.release_errors(), [] as Array[String])
-	var test_ids := AdConfig.from_dict({"app_id": AdConfig.TEST_APP_ID, "rewarded_unit": AdConfig.TEST_REWARDED_ID,
-		"interstitial_unit": AdConfig.TEST_INTERSTITIAL_ID, "consent_configured": true})
+	var unknown := AdConfig.from_dict({"app_id": "ca-app-pub-1111111111111111~2222222222",
+		"rewarded_unit": "ca-app-pub-1111111111111111/3333333333",
+		"interstitial_unit": "ca-app-pub-1111111111111111/4444444444", "consent_configured": true})
+	assert_string_contains(" | ".join(unknown.release_errors()), "audience", "release must declare the 13+ audience")
+	var ids := AdConfig.test_ids()
+	var test_ids := AdConfig.from_dict({"app_id": ids.app_id, "rewarded_unit": ids.rewarded_unit,
+		"interstitial_unit": ids.interstitial_unit, "audience": "adult", "consent_configured": true})
 	assert_string_contains(" | ".join(test_ids.release_errors()), "test ID")
 	var missing := AdConfig.from_dict({})
 	var joined := " | ".join(missing.release_errors())

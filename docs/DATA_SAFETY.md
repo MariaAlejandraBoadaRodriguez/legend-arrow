@@ -1,5 +1,7 @@
 # Google Play Data Safety inventory (draft)
 
+> **0.3.0 supersedes parts of this page** (D-58…D-61): audience 13+, no child-directed tags, `AD_ID` kept in the with-ads build, interstitials enabled. Play Console answers for 0.3.0: `docs/store/DATA_SAFETY_ADS.md`.
+
 Source of truth for the Play Console form. Built from the **merged manifest of the shipped build** (`scripts/check_apk.sh`, `aab_report.txt`) and the SDKs actually packaged. Google's SDK rows come from Google's published Play data-disclosure guidance for the Mobile Ads SDK and UMP SDK. **The owner must re-verify them against Google's current pages for the pinned versions before submitting**; they change over time.
 
 ## Packaged SDKs and versions
@@ -11,7 +13,7 @@ Source of truth for the Play Console form. Built from the **merged manifest of t
 | LegendAds plugin (own code) | in repo | bridges the two SDKs above, no own network calls |
 
 ## Permissions in the release manifest
-`INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, plus `WAKE_LOCK` / `FOREGROUND_SERVICE`-type entries merged by WorkManager inside the ads SDK (no identifiers). **Removed on purpose:** `com.google.android.gms.permission.AD_ID`, `ACCESS_ADSERVICES_AD_ID`, `ACCESS_ADSERVICES_ATTRIBUTION`, `ACCESS_ADSERVICES_TOPICS`. Enforced by `check_apk.sh` on every CI build.
+`INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, plus `WAKE_LOCK` / `FOREGROUND_SERVICE`-type entries merged by WorkManager inside the ads SDK (no identifiers). **Removed on purpose:** `com.google.android.gms.permission.AD_ID`, `ACCESS_ADSERVICES_AD_ID`, `ACCESS_ADSERVICES_ATTRIBUTION`, `ACCESS_ADSERVICES_TOPICS`. Enforced by `check_apk.sh` on every CI build; exact list per mode in `tools/permissions_with_ads.txt` / `tools/permissions_no_ads.txt` (D-57). Play Console answers for 0.3.0: `docs/store/DATA_SAFETY_ADS.md`.
 
 ## Data collected by the app's own code
 None leaves the device. Progress, best times and star ratings (v0.2, local personal bests only), settings, hint counts and random ad receipts are stored locally (`user://save.json`). Event counters are local only (`EventLog`, no upload).

@@ -105,7 +105,7 @@ func _on_continue() -> void:
 	if replay:
 		Game.leave()
 	else:
-		Game.go("creature_detail", {"creature_id": creature_id}, true)
+		Game.go("creature_detail", {"creature_id": creature_id, "from_awakening": true}, true)
 
 
 ## Back skips while playing (after the first second) and continues at the end.

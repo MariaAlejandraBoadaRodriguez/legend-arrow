@@ -1,0 +1,6 @@
+# EXACT merged-manifest permissions of the release AAB built WITHOUT ads
+# (scripts/export_release.sh --no-ads). Exact match: missing or extra fails.
+# Evidence: CI run 44932357054, step "Release AAB rehearsal without ads".
+android.permission.INTERNET
+android.permission.ACCESS_NETWORK_STATE
+android.permission.VIBRATE

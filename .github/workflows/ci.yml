@@ -184,8 +184,25 @@ jobs:
       - name: Export and inspect APK
         run: ANDROID_HOME="$ANDROID_SDK_ROOT" scripts/export_android.sh
 
-      - name: Release AAB rehearsal (throwaway key, ads disabled, bundletool validation)
-        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=4 scripts/export_release.sh --rehearsal
+      # 0.3.0 (D-65): the with-ads rehearsal builds exactly what release.yml
+      # builds: ads_release.json written and validated from the owner's
+      # repository VARIABLES (fails if any is missing or a test ID), only the
+      # signing key is a throwaway. The AAB checks prove the owner's IDs are in
+      # and no Google test ID is anywhere in the bundle.
+      - name: Write ads_release.json from repository variables (validated)
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_REWARDED_HINT_UNIT_ID: ${{ vars.ADMOB_REWARDED_HINT_UNIT_ID }}
+          ADMOB_INTERSTITIAL_UNIT_ID: ${{ vars.ADMOB_INTERSTITIAL_UNIT_ID }}
+          ADMOB_CONSENT_MESSAGES_PUBLISHED: ${{ vars.ADMOB_CONSENT_MESSAGES_PUBLISHED }}
+        run: scripts/write_ads_config.sh
+
+      - name: Release AAB rehearsal with ads (throwaway key, real ads config, bundletool validation)
+        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=5 scripts/export_release.sh --rehearsal
+
+      - name: Remove ads_release.json
+        if: always()
+        run: rm -f ads_release.json && scripts/check_no_secrets.sh
 
       - name: Upload release AAB rehearsal (NOT for Play upload)
         if: always()
@@ -201,7 +218,7 @@ jobs:
           if-no-files-found: error
 
       - name: Release AAB rehearsal without ads (path used by release.yml "without-ads")
-        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=4 scripts/export_release.sh --rehearsal --no-ads
+        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=5 scripts/export_release.sh --rehearsal --no-ads
 
       - name: Upload debug APK (unsigned for release; debug-signed)
         if: always()
@@ -300,6 +317,8 @@ jobs:
           GODOT="$(scripts/install_godot.sh)"
           "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
           GODOT="$GODOT" E2E_RES=${{ matrix.res }} scripts/desktop_e2e.sh build/e2e-desktop-${{ matrix.form }}
+          # 0.3.0 interstitial cadence (mock SDK): own fresh data dir.
+          GODOT="$GODOT" E2E_RES=${{ matrix.res }} E2E_JOURNEYS="cadence_a cadence_b" scripts/desktop_e2e.sh build/e2e-desktop-${{ matrix.form }}-cadence
 
       - name: Record gameplay + awakening video (Movie Maker)
         if: matrix.form == 'phone' && steps.deps.outputs.no_ffmpeg != '1'
@@ -381,7 +400,7 @@ jobs:
     name: Android emulator E2E (API ${{ matrix.api }}, ${{ matrix.profile_name }})
     needs: [android-debug-apk]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -434,11 +453,22 @@ jobs:
           # times: that step intermittently showed a result the save file
           # did not contain (runs 44466657570, 44472596603); the journey logs
           # save forensics if it happens again.
+          # 0.3.0: interstitial cadence journeys (mock SDK, fresh data), then
+          # the real Google Mobile Ads + UMP SDKs with Google's TEST IDs only
+          # (debug APK) and UMP debug geography EEA / other / US state (D-62,
+          # D-65); data cleared before each so every consent run starts clean.
+          # API 34 repeats the real rewarded + interstitial journeys at tablet
+          # size (1600x2560, 320 dpi): Google answered "No fill" to every test
+          # ad request on the API 36 tablet emulator in runs 47291412765,
+          # 47295881394 and 47300756262; the API 36 checks stay as they are.
           # Each line runs as its own `sh -c`; /data is printed and checked
           # (>= 1 GB free) before and after the journeys and the repeat step.
           script: |
             scripts/device_space.sh before-journeys
             scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android && scripts/measure_device.sh build/android/legend-arrow-debug.apk build/e2e-android/measure-emulator; rc=$?; scripts/device_space.sh after-journeys || rc=1; exit $rc
+            E2E_JOURNEYS="cadence_a cadence_b" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/cadence
+            if [ "${{ matrix.api }}" = "34" ]; then E2E_WM_SIZE=1600x2560 E2E_WM_DENSITY=320 E2E_CLEAR_EACH=1 E2E_TIMEOUT_S=600 E2E_JOURNEYS="ads_real_rewarded ads_real_interstitial" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/real-ads-tablet-size; rc=$?; adb shell wm size reset; adb shell wm density reset; exit $rc; fi
+            E2E_CLEAR_EACH=1 E2E_TIMEOUT_S=600 E2E_JOURNEYS="ads_real_consent_eea ads_real_consent_eea_decline ads_real_consent_other ads_real_consent_us ads_real_rewarded ads_real_interstitial" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/real-ads
             if [ "${{ matrix.api }}" = "26" ]; then scripts/device_space.sh before-repeat && { E2E_CLEAR_EACH=1 E2E_JOURNEYS="fresh_install fresh_install fresh_install fresh_install fresh_install fresh_install" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/repro-fresh-after-clear; rc=$?; scripts/device_space.sh after-repeat || rc=1; exit $rc; }; fi
 
       - name: Upload E2E evidence

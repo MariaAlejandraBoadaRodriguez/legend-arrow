@@ -159,3 +159,43 @@ func test_privacy_options_open_consent_form_when_required() -> void:
 	await wait_process_frames(2)
 	app.press("PrivacyOptions")
 	assert_eq(Game.current_screen_name(), "privacy")
+
+
+## Real SDK loads take seconds: the player can tap "Watch ad" while the quiet
+## background preload is still loading. That tap must show the loading sheet
+## and then the ad (CI run 47291412765, API 34: it did nothing before 0.3.0).
+func test_watch_while_background_preload_is_loading() -> void:
+	_consent()
+	mock.initialized.emit()   # starts the quiet preload
+	assert_eq(Game.ads.reward_state, AdService.RewardState.LOADING)
+	var pz: Control = await _puzzle_without_free_hints()
+	assert_true(app.press("HintButton"))
+	assert_true(app.press("WatchAdButton"))
+	assert_eq(_dialog(pz), "AdLoading", "loading sheet while the preload finishes")
+	assert_eq(mock.count("load_rewarded"), 1, "the preload is reused, no second load")
+	assert_eq(Game.ads.watch_for_hint(), "busy", "a repeat tap is ignored")
+	mock.rewarded_loaded.emit()
+	var pid: String = Game.ads._current_pid
+	assert_ne(pid, "", "the ad is shown as soon as the preload lands")
+	assert_true(Game.ad_fullscreen)
+	mock.rewarded_earned.emit(pid)
+	mock.rewarded_closed.emit(pid)
+	assert_ne(pz.board.hint_id(), "", "hint granted")
+	assert_eq(Game.progression.data.ad_receipts.size(), 1, "exactly one receipt")
+
+
+## The player backs out of the loading sheet: the preload is kept but not
+## shown uninvited.
+func test_cancel_while_preload_loading_never_pops_up() -> void:
+	_consent()
+	mock.initialized.emit()
+	var pz: Control = await _puzzle_without_free_hints()
+	app.press("HintButton")
+	app.press("WatchAdButton")
+	assert_eq(_dialog(pz), "AdLoading")
+	assert_true(app.press("CancelAd"))
+	mock.rewarded_loaded.emit()
+	assert_eq(Game.ads._current_pid, "", "nothing shown uninvited")
+	assert_false(Game.ad_fullscreen)
+	assert_eq(Game.ads.reward_state, AdService.RewardState.READY, "kept for a later tap")
+

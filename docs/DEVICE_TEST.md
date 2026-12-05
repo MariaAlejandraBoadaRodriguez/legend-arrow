@@ -62,6 +62,26 @@ You need a USB cable and a Windows computer.
 
 ---
 
+## Part C — 0.3.0 ads check (test ads; the release depends on it, D-67)
+
+Use the debug APK named in `QA_REPORT.md` (it uses Google's **test** ad IDs: every ad says "Test Ad"; tapping or watching them earns you nothing and is safe). The tablet must be online.
+
+1. Uninstall Legend Arrow if it came from Google Play (a debug APK cannot install over it). Then install the debug APK with Part A steps 4–7.
+2. Open the game. If Google's consent form appears, tap **Consent**. If no form appears, that is expected outside the EU/EEA, UK and Switzerland. Note which happened and your country.
+3. Finish the tutorial. Then play the first 4 dragons of World 1. After each dragon's awakening, tap **Continue** on its page. After dragons 1–3 there must be **no** ad. After the 4th there must be a full-screen **Test Ad**, provided at least 2 minutes have passed since you opened the game.
+4. Close that ad with its **X**. The X must be visible and work. You land on the next puzzle and the timer shows the same time as before the ad.
+5. In that puzzle, tap **Hint · 3 free** three times, until it reads **Hint · 0 free**. Tap Hint once more, then **Watch ad · Get 1 hint**. Watch the test video to the end, close it, and check that you got exactly **one** hint and that the timer did not count the ad.
+6. Check that no ad ever appears during a puzzle, the tutorial or an awakening, or when you press Back.
+7. Open **Settings → Privacy options**. In the EU, Google's form opens again: tap **Do not consent** and check that the game keeps working. Elsewhere it shows the game's privacy page.
+8. Send me: tablet model and Android version, your country, and OK or problem for each of steps 1–7. Include a photo of any problem.
+
+---
+
+### Part C results (0.3.0)
+2026-12-05, owner: **ALL PASS** on Lenovo Tab P12 (TB370FU), Android 15, ZUI 17.0.406, Canada; debug APK from CI run 47321914322 (same game code as the PR head). No consent form at launch (non-EU); no ad after dragons 1–3; interstitial after the 4th, closed with X; 3 free hints then one rewarded ad, exactly 1 hint; no ad during puzzle/tutorial/awakening/Back; Privacy options shows the game's privacy page. Recorded in `QA_REPORT.md`.
+
+---
+
 ## Manual checklist (tick each line, add notes)
 
 Write down your tablet model (Settings → About tablet) and Android version.

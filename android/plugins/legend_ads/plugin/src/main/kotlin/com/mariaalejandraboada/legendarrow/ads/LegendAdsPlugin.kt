@@ -11,6 +11,9 @@ import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import android.annotation.SuppressLint
+import android.provider.Settings
+import com.google.android.ump.ConsentDebugSettings
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -22,11 +25,13 @@ import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.SignalInfo
 import org.godotengine.godot.plugin.UsedByGodot
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Godot Android plugin (v2) "LegendAds": Google UMP consent + Google Mobile
- * Ads rewarded/interstitial, with child/unknown audiences always restricted.
+ * Ads rewarded/interstitial (0.3.0: 13+ audience, rating T; child/unknown
+ * audiences would always be restricted).
  *
  * Every SDK call runs on the UI thread; every result goes back to GDScript as
  * a signal (AndroidAdProvider re-emits them). No method throws into Godot and
@@ -114,9 +119,26 @@ class LegendAdsPlugin(godot: Godot) : GodotPlugin(godot) {
         act.runOnUiThread {
             val info = UserMessagingPlatform.getConsentInformation(act)
             consentInformation = info
-            val params = ConsentRequestParameters.Builder()
+            val builder = ConsentRequestParameters.Builder()
                 .setTagForUnderAgeOfConsent(s.underAgeOfConsent)
-                .build()
+            // Test-only (Google test IDs; AdSettings drops these otherwise):
+            // force a consent geography on this device and start from a
+            // clean consent state, for the emulator E2E consent journeys.
+            if (s.test && s.resetConsent) info.reset()
+            if (s.test && s.debugGeography.isNotEmpty()) {
+                val geo = when (s.debugGeography) {
+                    "EEA" -> ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_EEA
+                    "US_STATE" -> ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_REGULATED_US_STATE
+                    else -> ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_OTHER
+                }
+                val debug = ConsentDebugSettings.Builder(act)
+                    .setDebugGeography(geo)
+                    .addTestDeviceHashedId(testDeviceHash())
+                    .build()
+                builder.setConsentDebugSettings(debug)
+                Log.i(TAG, "consent debug geography ${s.debugGeography} (test config)")
+            }
+            val params = builder.build()
             info.requestConsentInfoUpdate(act, params, {
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(act) { formError ->
                     if (formError != null) Log.i(TAG, "consent form: ${formError.message}")
@@ -249,13 +271,25 @@ class LegendAdsPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
+    /** UMP/GMA test-device id: upper-case MD5 of ANDROID_ID (test configs only). */
+    @SuppressLint("HardwareIds")
+    private fun testDeviceHash(): String {
+        val id = Settings.Secure.getString(activity?.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+        return MessageDigest.getInstance("MD5").digest(id.toByteArray())
+            .joinToString("") { "%02X".format(it) }
+    }
+
     private fun canRequest(): Boolean = consentInformation?.canRequestAds() == true
 
     private fun emitConsent() {
         val info = consentInformation ?: return
         val privacyRequired = info.privacyOptionsRequirementStatus ==
             ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
-        emitSignal("consent_info_updated", ConsentJson.build(info.consentStatus, info.canRequestAds(), privacyRequired))
+        // IAB TCF values written by UMP in the app's default preferences.
+        val prefs = activity?.let { it.getSharedPreferences(it.packageName + "_preferences", android.content.Context.MODE_PRIVATE) }
+        val gdpr = try { prefs?.getInt("IABTCF_gdprApplies", -1) ?: -1 } catch (e: ClassCastException) { -1 }
+        val purposes = try { prefs?.getString("IABTCF_PurposeConsents", "") ?: "" } catch (e: ClassCastException) { "" }
+        emitSignal("consent_info_updated", ConsentJson.build(info.consentStatus, info.canRequestAds(), privacyRequired, gdpr, purposes))
     }
 
     companion object {

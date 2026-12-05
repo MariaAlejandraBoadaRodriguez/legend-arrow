@@ -1,7 +1,7 @@
 class_name AdService
 extends RefCounted
 ## Rewarded-hint state machine, consent gating and interstitial pacing
-## (spec §16). Lives in the Game autoload so callbacks never depend on a
+## (spec §16; 0.3.0 cadence D-63: every 4 first-time dragons). Lives in the Game autoload so callbacks never depend on a
 ## screen that may have been freed; screens only listen to its signals.
 ##
 ## Rewarded: IDLE -> LOADING -> READY -> SHOWING -> REWARDED | DISMISSED -> IDLE
@@ -40,8 +40,12 @@ var _nonce := ""
 var _initialized := false
 var _last_failure_at := -INF
 var _interstitial_ready := false
+## Last load error per format ("code: message"), for logs and E2E diagnostics.
+var last_rewarded_error := ""
+var last_interstitial_error := ""
 var _interstitial_loading := false
 var _fullscreen := false
+var _dragons_before_show := 0
 
 
 func _init(p_provider: AdProvider, p_config: AdConfig, p_progression: Progression, p_events: EventLog) -> void:
@@ -67,6 +71,7 @@ func _init(p_provider: AdProvider, p_config: AdConfig, p_progression: Progressio
 
 ## Called once at boot. Never blocks: consent answers arrive later.
 func start() -> void:
+	interstitials.launched_at = _now()
 	if not config_usable():
 		return
 	provider.configure(config.to_provider_dict())
@@ -103,6 +108,12 @@ func retry_wait() -> float:
 func watch_for_hint() -> String:
 	if not rewarded_available():
 		return "unavailable"
+	# A quiet background preload still loading: the player's tap turns it into
+	# a requested show (loading sheet, then the ad). Before 0.3.0 this returned
+	# "busy" and the tap did nothing (real SDK, CI run 47291412765, API 34).
+	if reward_state == RewardState.LOADING and not _show_when_ready:
+		_show_when_ready = true
+		return "started"
 	if is_busy():
 		return "busy"
 	if reward_state == RewardState.READY:
@@ -139,6 +150,7 @@ func _show_rewarded() -> void:
 	_issued[_current_pid] = true
 	_show_when_ready = false
 	_set_state(RewardState.SHOWING)
+	interstitials.on_fullscreen_ad(_now())
 	_begin_fullscreen()
 	provider.show_rewarded(_current_pid)
 
@@ -151,6 +163,7 @@ func _on_consent_changed() -> void:
 
 func _on_initialized() -> void:
 	preload_rewarded()
+	_preload_interstitial_if_due_soon()
 
 
 func _on_loaded() -> void:
@@ -161,7 +174,8 @@ func _on_loaded() -> void:
 		_show_rewarded()
 
 
-func _on_load_failed(code: String, _message: String) -> void:
+func _on_load_failed(code: String, message: String) -> void:
+	last_rewarded_error = "%s: %s" % [code, message]
 	if reward_state != RewardState.LOADING:
 		return
 	var was_requested := _show_when_ready
@@ -212,27 +226,74 @@ func _on_show_failed(pid: String, _message: String) -> void:
 
 # --- interstitials -------------------------------------------------------------
 
-## Call after a level's completion has been saved.
-func on_level_completed(is_tutorial: bool) -> void:
-	interstitials.on_level_completed(is_tutorial)
-	if ads_permitted() and not _interstitial_ready and not _interstitial_loading \
-			and interstitials.blocked_reason(INF, InterstitialPolicy.CONTEXT_BETWEEN_LEVELS) in ["", "cooldown"]:
-		_interstitial_loading = true
-		provider.load_interstitial()
+## Call after a level's completion has been saved (Progression already counted
+## a first-time dragon completion). Only preloads; never shows anything.
+func on_level_completed(_is_tutorial: bool) -> void:
+	_preload_interstitial_if_due_soon()
+
+
+func dragons_since_interstitial() -> int:
+	return progression.ad_dragons_since_interstitial() if progression != null else 0
+
+
+func interstitial_ready() -> bool:
+	return _interstitial_ready
+
+
+## One line of ad state for logs (no identifiers).
+func debug_summary() -> String:
+	return "reward_state=%s show_when_ready=%s fullscreen=%s rewarded_error='%s' interstitial ready=%s loading=%s error='%s' due_count=%d" % [
+		RewardState.keys()[reward_state], _show_when_ready, _fullscreen, last_rewarded_error,
+		_interstitial_ready, _interstitial_loading, last_interstitial_error, dragons_since_interstitial()]
+
+
+## Why an interstitial would not show at this slot now ("" = it would).
+func interstitial_blocked_reason(context: String) -> String:
+	if not ads_permitted():
+		return "ads_not_permitted"
+	# A rewarded ad on screen, or one the player asked for and is waiting
+	# on, blocks; a quiet background preload does not.
+	if _fullscreen or _show_when_ready or reward_state in [RewardState.SHOWING, RewardState.REWARDED]:
+		return "busy"
+	var r := interstitials.blocked_reason(_now(), context, dragons_since_interstitial())
+	if r != "":
+		return r
+	if not _interstitial_ready:
+		return "not_loaded"
+	return ""
 
 
 ## Shows an already-loaded interstitial if every rule allows it right now.
-## Never waits for a load: returns false and the game continues at once.
+## Never waits for a load: returns false and the game continues at once; a
+## due ad then stays due for the next slot (the counter is not touched).
 func maybe_show_interstitial(context: String) -> bool:
-	if not ads_permitted() or not _interstitial_ready or is_busy():
-		return false
-	if not interstitials.allowed(_now(), context):
+	var reason := interstitial_blocked_reason(context)
+	if reason != "":
+		if reason == "not_loaded":
+			_preload_interstitial_if_due_soon()
+		_log_interstitial("skipped_" + reason)
 		return false
 	_interstitial_ready = false
+	_dragons_before_show = dragons_since_interstitial()
+	progression.reset_ad_dragon_counter()
+	if persist.is_valid():
+		persist.call()
+	interstitials.on_fullscreen_ad(_now())
 	_begin_fullscreen()
-	interstitials.on_fullscreen_ad_shown(_now(), true)
+	_log_interstitial("shown")
 	provider.show_interstitial()
 	return true
+
+
+func _preload_interstitial_if_due_soon() -> void:
+	if not ads_permitted() or _interstitial_ready or _interstitial_loading:
+		return
+	if interstitials.restricted_audience or not limits.interstitials_enabled:
+		return
+	if not interstitials.almost_due(dragons_since_interstitial()):
+		return
+	_interstitial_loading = true
+	provider.load_interstitial()
 
 
 func _on_interstitial_loaded() -> void:
@@ -240,16 +301,31 @@ func _on_interstitial_loaded() -> void:
 	_interstitial_ready = true
 
 
-func _on_interstitial_load_failed(_code: String, _message: String) -> void:
+func _on_interstitial_load_failed(code: String, message: String) -> void:
 	_interstitial_loading = false
+	last_interstitial_error = "%s: %s" % [code, message]
+	_log_interstitial("load_failed_" + code)
 
 
 func _on_interstitial_done() -> void:
+	interstitials.on_fullscreen_ad(_now())
 	_end_fullscreen()
 
 
+## Not shown after all: the ad is still due (restore the counter).
 func _on_interstitial_show_failed(_message: String) -> void:
+	if _dragons_before_show > dragons_since_interstitial():
+		progression.set_ad_dragons_since_interstitial(_dragons_before_show)
+		if persist.is_valid():
+			persist.call()
+	_dragons_before_show = 0
+	_log_interstitial("show_failed")
 	_end_fullscreen()
+
+
+func _log_interstitial(result: String) -> void:
+	if events != null:
+		events.log_event("ad_result", {"format": "interstitial", "result": result})
 
 
 # --- helpers --------------------------------------------------------------------
@@ -258,8 +334,8 @@ func _now() -> float:
 	return clock.call() if clock.is_valid() else Time.get_ticks_msec() / 1000.0
 
 
-func _finish_fullscreen_ad(was_interstitial: bool) -> void:
-	interstitials.on_fullscreen_ad_shown(_now(), was_interstitial)
+func _finish_fullscreen_ad(_was_interstitial: bool) -> void:
+	interstitials.on_fullscreen_ad(_now())
 	_end_fullscreen()
 
 
