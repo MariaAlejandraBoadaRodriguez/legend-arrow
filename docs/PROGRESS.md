@@ -3,7 +3,7 @@
 _Last updated: 2026-12-04 (0.3.0 phase 2 done; one gate FAILS, owner decision)_
 
 ## 0.3.0 — phase 2: READY (API 36 No fill accepted, D-67; tablet check PASS 2026-12-05)
-- 2026-12-05: owner's tablet check (Lenovo Tab P12, Android 15, Canada) ALL PASS → D-67 condition met. Latest CI on `8ce7e3c`: runs 47410919838 / 47410906719 green except API 36 (No fill). Next: merge PR #11 (privacy.html goes live), then owner runs `release.yml` (with-ads, version_code 5).
+- 2026-12-05: owner's tablet check (Lenovo Tab P12, Android 15, Canada) ALL PASS → D-67 condition met. Latest CI on `8ce7e3c`: runs 47410919838 / 47410906719 green except API 36 (No fill). 2026-12-05: owner accepted the API 36 UMP "Error making request." (run 47461923930) under D-67; consent retry → 0.3.1 backlog. Final PR CI on `da21373`: API 26 + 34 green in both runs. Next: merge PR #11 (privacy.html goes live), then owner runs `release.yml` (with-ads, version_code 5).
 Evidence [CI run 47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`; details `QA_REPORT.md`, `RELEASE_CHECKLIST.md`, D-65/D-66.
 - Done: versionCode 5 / 0.3.0; `write_ads_config.sh` from the `ADMOB_*` variables (16-case self-test); test IDs only in debug; with-ads AAB scan (no test ID, owner IDs present); 13+ / rating T / AD_ID; interstitial cadence D-63 + Continue slot; real-SDK E2E (`ads_real_*`) for UMP EEA / decline / other / US, rewarded and interstitial; cadence journeys; tablet-size real-ads step on API 34.
 - PASS: GUT 273/273; Kotlin plugin; desktop E2E; screen matrix; API 26 + API 34 all journeys incl. real ads; both AAB rehearsals (with ads 48.8 MB, no ads 45.6 MB).
