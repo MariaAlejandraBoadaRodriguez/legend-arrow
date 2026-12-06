@@ -4,13 +4,13 @@ _Last updated: 2026-12-06 (hotfix 0.3.1 / versionCode 6 in progress)_
 
 ## 0.3.1 hotfix (versionCode 6): Barkhide Wyvern "never completes" — D-69
 Report: 0.3.0 from Google Play, Samsung Galaxy S26 Ultra (One UI, Android 16), World 1 dragon 6; board looks empty, level never finishes. Branch `claude/beautiful-shannon-omax2t` (promo commits set aside in `ba59562`; the diff to main is this fix only).
-- Reproduced (desktop, 1080x2340 at 450 dpi and 1440x3120 at 600 dpi): the board opens at zoom 1.289 with arrow a02 (column 0) fully off screen; only a sliver of its arrowhead shows (`docs/qa/hotfix_0_3_1/`). Not timing, not ads (D-69).
-- Repro on emulator, no fix: commit `90211a2`, journeys `ads_real_w1_player` / `w1_player_noads` on API 34 / 36 at 1080x2340 / 450 dpi.
-- Fix: `BoardView.keep_an_arrow_in_view()` after exits; `show_hint()` brings its arrow on screen. Regression tests `tests/integration/test_board_visibility.gd`: 7/9 FAIL without the fix, 9/9 PASS with it; `verify_all.sh` 282/282 PASS.
+- Reproduced before fixing: desktop (1080x2340 @ 450 dpi, 1440x3120 @ 600 dpi): zoom 1.289, a02 fully off screen (`docs/qa/hotfix_0_3_1/`). Emulator, CI run 47606911532 on `90211a2` (no fix): API 34 + API 36, with ads and without → FAIL "board shows no arrow while 1 remain [a02]".
+- All 100 levels x 9 profiles (`docs/qa/hotfix_0_3_1/board_fit.md`): on phones only 8-10 levels can open fully on screen at 40 dp; every level is finishable with no pan and no hint after the fix (3 random orders each).
+- Fix: opening view centres the arrows (and a free arrow); after each exit a free arrow is kept on screen; hints come on screen. `verify_all.sh` 284/284 PASS locally; the new tests fail on 0.3.0.
 - Version 0.3.1 / versionCode 6 (both presets, CI rehearsals, `release.yml` default). Consent retry stays in the backlog (0.3.2).
 - Physical check on a Samsung S2x Ultra: BLOCKED (reporter's device).
 
-Next command: CI on the fix commit; then the owner runs `release.yml` (with-ads, version_code 6) once she approves.
+Next command: CI on the fix head; then the owner runs `release.yml` (with-ads, version_code 6) once she approves.
 
 ## 0.3.0 — phase 2: READY (API 36 No fill accepted, D-67; tablet check PASS 2026-12-05)
 - 2026-12-05: owner's tablet check (Lenovo Tab P12, Android 15, Canada) ALL PASS → D-67 condition met. Latest CI on `8ce7e3c`: runs 47410919838 / 47410906719 green except API 36 (No fill). 2026-12-05: owner accepted the API 36 UMP "Error making request." (run 47461923930) under D-67; consent retry → 0.3.1 backlog. Final PR CI on `da21373`: API 26 + 34 green in both runs. Next: merge PR #11 (privacy.html goes live), then owner runs `release.yml` (with-ads, version_code 5).

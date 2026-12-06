@@ -43,6 +43,8 @@ var input_enabled := true
 var zoom := 1.0
 var min_zoom := 1.0           # zoom that keeps a cell >= MIN_CELL_DP
 var _auto_zoom := true        # follow min_zoom until the player zooms
+var _auto_view := true        # opening view (arrows centred) until the view moves
+var _content_mid := Vector2.ZERO  # centre of everything the level draws, in cells
 var pan := Vector2.ZERO
 var _fit_cell := 64.0
 var _cell := 64.0
@@ -74,6 +76,8 @@ func bind(p_session: PuzzleSession) -> void:
 	zoom = 1.0
 	pan = Vector2.ZERO
 	_auto_zoom = true
+	_auto_view = true
+	_content_mid = _content_bounds().get_center()
 	_layout()
 	queue_redraw()
 
@@ -102,8 +106,49 @@ func _layout() -> void:
 	zoom = min_zoom if _auto_zoom else clampf(zoom, min_zoom, min_zoom * MAX_ZOOM)
 	_cell = _fit_cell * zoom
 	var grid := Vector2(b.width, b.height) * _cell
+	if _auto_view:
+		pan = _opening_pan(grid)
 	pan = _clamp_pan(pan, grid)
 	_origin = (size - grid) / 2.0 + pan
+
+
+## The view a level opens with, for the current size (recomputed until the
+## view first moves, so it follows layout passes): the level's arrows centred,
+## not its grid, so empty rows and columns push no arrow off a zoomed board;
+## if no free arrow is on screen that way, the nearest free one is (D-69).
+func _opening_pan(grid: Vector2) -> Vector2:
+	var b := session.board
+	var p := _clamp_pan((Vector2(b.width - 1, b.height - 1) / 2.0 - _content_mid) * _cell, grid)
+	var origin := (size - grid) / 2.0 + p
+	var view := Rect2(Vector2.ZERO, size)
+	var nearest := Vector2.ZERO
+	var best := INF
+	for id in b.removable_ids():
+		for c in b.arrow(id).cells:
+			if view.has_point(origin + (Vector2(c) + Vector2(0.5, 0.5)) * _cell):
+				return p
+		var mid := origin + (_arrow_mid(id) + Vector2(0.5, 0.5)) * _cell
+		if mid.distance_squared_to(size / 2.0) < best:
+			best = mid.distance_squared_to(size / 2.0)
+			nearest = mid
+	if best == INF:
+		return p
+	return _clamp_pan(p + size / 2.0 - nearest, grid)
+
+
+## Bounds of every arrow of the level (cells, joints and heads), in cell
+## coordinates of cell centres.
+func _content_bounds() -> Rect2:
+	var b := session.board
+	var r := Rect2()
+	var first := true
+	for id in b.all_ids():
+		var a := b.arrow(id)
+		for c in a.cells:
+			r = Rect2(Vector2(c), Vector2.ZERO) if first else r.expand(Vector2(c))
+			first = false
+		r = r.expand(Vector2(a.head()) + Vector2(a.direction()) * HEAD_LEN)
+	return r.grow(0.5)
 
 
 ## Keeps a zoomed board covering the view: it may move until an edge (plus
@@ -120,6 +165,7 @@ func zoom_at(factor: float, focus: Vector2) -> void:
 		return
 	var anchor := to_board(focus)
 	_auto_zoom = false
+	_auto_view = false
 	zoom = clampf(zoom * factor, min_zoom, min_zoom * MAX_ZOOM)
 	if is_equal_approx(zoom, 1.0):
 		pan = Vector2.ZERO
@@ -155,26 +201,31 @@ func is_arrow_visible(id: String) -> bool:
 
 
 ## A zoomed board (cells kept >= MIN_CELL_DP) can leave arrows outside the
-## view. It must never look empty while arrows remain (hotfix 0.3.1, D-69:
-## Barkhide Wyvern on a 450-600 dpi phone opened with a column-0 arrow off
-## screen; with the rest cleared the level looked finished but was not). If
-## no remaining arrow is on screen, pan to the one nearest the view's centre.
-func keep_an_arrow_in_view() -> void:
+## view, and most levels are wider than a phone at that size. A player who
+## never pans and has no hints left must still always have a move: whenever
+## no free (removable) arrow has a cell on screen, pan to the free arrow
+## nearest the view's centre (hotfix 0.3.1, D-69: Barkhide Wyvern on a
+## 450-600 dpi phone opened with a column-0 arrow off screen; with the rest
+## cleared the board looked empty and the level never finished). Runs at the
+## opening view and after every exit.
+func keep_a_free_arrow_in_view() -> void:
 	if session == null or session.board.is_empty() or size.x <= 0.0 or size.y <= 0.0:
 		return
 	var nearest := ""
 	var best := INF
-	for id in session.board.remaining_ids():
+	for id in session.board.removable_ids():
 		if is_arrow_visible(id):
 			return
 		var d := cell_center_f(_arrow_mid(id)).distance_squared_to(size / 2.0)
 		if d < best:
 			best = d
 			nearest = id
-	reveal(nearest)
+	if nearest != "":
+		reveal(nearest)
 
 
 func pan_by(delta: Vector2) -> void:
+	_auto_view = false
 	pan += delta
 	_layout()
 	queue_redraw()
@@ -422,7 +473,7 @@ func finish_animations() -> void:
 	_pulse.clear()
 	_arrival.clear()
 	if not done.is_empty():
-		keep_an_arrow_in_view()
+		keep_a_free_arrow_in_view()
 	queue_redraw()
 	for id in done:
 		exit_finished.emit(id)
@@ -437,7 +488,7 @@ func _process(delta: float) -> void:
 	for id in finished:
 		_leaving.erase(id)
 	if not finished.is_empty() and _leaving.is_empty():
-		keep_an_arrow_in_view()
+		keep_a_free_arrow_in_view()
 	for id in _pulse.keys():
 		_pulse[id] += delta
 		if _pulse[id] > 0.15:

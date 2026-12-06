@@ -72,9 +72,8 @@ func _touch_visible(v: BoardView, id: String) -> bool:
 	return false
 
 
-## Plays like a person who never pans or zooms: taps free arrows they can
-## see; when none is free, asks for a hint and taps the hinted arrow (as
-## scripts/screens/puzzle.gd does). Returns "" or what went wrong.
+## Plays like a person who never pans or zooms and has no hints left: taps
+## a free arrow they can see. Returns "" or what went wrong.
 func _play_without_panning(v: BoardView, dt := 1.0 / 60.0) -> String:
 	var s := v.session
 	var taps: Array = []
@@ -90,10 +89,7 @@ func _play_without_panning(v: BoardView, dt := 1.0 / 60.0) -> String:
 				pick = id
 				break
 		if pick == "":
-			pick = s.hint()
-			v.show_hint(pick)   # what the Hint button does
-			if not _visible(v, pick):
-				return "the hinted arrow %s is not on screen" % pick
+			return "no free arrow on screen (%s left, free: %s)" % [s.board.remaining_ids(), s.board.removable_ids()]
 		taps.clear()
 		_touch_visible(v, pick)
 		if taps != [pick]:
@@ -107,16 +103,37 @@ func _play_without_panning(v: BoardView, dt := 1.0 / 60.0) -> String:
 	return "" if s.is_complete() else "not complete after many moves"
 
 
+## The player panned to the far right: column 0 (a02) is off screen.
+func _panned_right(v: BoardView) -> void:
+	v.pan_by(Vector2(-5000, 0))
+	assert_false(_visible(v, "a02"), "precondition: a02 off screen after panning right")
+
+
 # --- the reported case --------------------------------------------------------
 
-func test_barkhide_wyvern_on_s26_ultra_opens_with_a02_off_screen() -> void:
-	# Reproduction of the reported geometry (precondition of the next test).
+func test_barkhide_wyvern_on_s26_ultra_opens_with_a02_on_screen() -> void:
+	# 0.3.0 opened this board (zoom 1.289) centred on its grid, which put
+	# column 0 entirely off screen; the opening view now centres the arrows.
 	var v := _board("barkhide_wyvern", PROFILES.s26_ultra)
 	assert_almost_eq(v.zoom, 1.289, 0.01, "board opens zoomed as on the S26 Ultra")
-	assert_false(_visible(v, "a02"), "a02 (column 0) starts fully off screen")
+	assert_true(_visible(v, "a02"), "a02 (column 0) on screen at the start")
 
 
-func test_barkhide_wyvern_on_s26_ultra_can_be_finished_without_panning() -> void:
+func test_opening_view_follows_layout_passes() -> void:
+	# The puzzle screen binds the board before layout and then resizes it,
+	# possibly through a size where nothing fits; the opening view must end up
+	# the same as with the final size from the start.
+	var direct := _board("barkhide_wyvern", PROFILES.s26_ultra)
+	var v := BoardView.new()
+	add_child_autofree(v)
+	v.bind(direct.session)
+	for sz in [Vector2(341.3, 12.0), Vector2(60.0, 578.1), PROFILES.s26_ultra]:
+		v.size = sz
+	assert_eq(v.pan, direct.pan, "same opening view after intermediate sizes")
+	assert_true(_visible(v, "a02"))
+
+
+func test_barkhide_wyvern_on_s26_ultra_can_be_finished_without_panning_or_hints() -> void:
 	var v := _board("barkhide_wyvern", PROFILES.s26_ultra)
 	assert_eq(_play_without_panning(v), "")
 	assert_true(v.session.is_complete(), "level complete")
@@ -124,8 +141,9 @@ func test_barkhide_wyvern_on_s26_ultra_can_be_finished_without_panning() -> void
 
 func test_board_never_looks_empty_while_an_arrow_remains() -> void:
 	var v := _board("barkhide_wyvern", PROFILES.s26_ultra)
+	_panned_right(v)
 	var s := v.session
-	# The certified solution without a02 clears every arrow the player sees.
+	# The certified solution without a02 clears every other arrow.
 	for id in ["a06", "a05", "a08", "a09", "a04", "a03", "a01", "a07"]:
 		assert_eq(s.tap(id).result, PuzzleSession.TapResult.REMOVED, id)
 		v.play_exit(id)
@@ -134,9 +152,30 @@ func test_board_never_looks_empty_while_an_arrow_remains() -> void:
 	assert_true(_visible(v, "a02"), "the last arrow is brought on screen once the others have left")
 
 
+func test_a_free_arrow_is_on_screen_after_every_exit() -> void:
+	# The player keeps the view on the right half; every free arrow ends up
+	# on the left. No hint, no pan: the board must still offer a move.
+	var v := _board("barkhide_wyvern", PROFILES.s26_ultra)
+	var s := v.session
+	for _i in s.board.total_count():
+		var id := ""   # the rightmost free arrow: what is left drifts left
+		for r in s.board.removable_ids():
+			if id == "" or v._arrow_mid(r).x > v._arrow_mid(id).x:
+				id = r
+		v.pan_by(Vector2(-5000, 0))
+		assert_eq(s.tap(id).result, PuzzleSession.TapResult.REMOVED, id)
+		v.play_exit(id)
+		_run_frames(v, 1.0 / 60.0)
+		if s.is_complete():
+			break
+		var free_on_screen: Array = s.board.removable_ids().filter(func(r): return _visible(v, r))
+		assert_false(free_on_screen.is_empty(), "after %s: a free arrow on screen (free: %s)" % [id, s.board.removable_ids()])
+	assert_true(s.is_complete())
+
+
 func test_hint_brings_its_arrow_on_screen() -> void:
 	var v := _board("barkhide_wyvern", PROFILES.s26_ultra)
-	assert_false(_visible(v, "a02"))
+	_panned_right(v)
 	v.show_hint("a02")
 	assert_true(_visible(v, "a02"), "hinted arrow on screen")
 	assert_eq(v.hint_id(), "a02")
@@ -145,6 +184,7 @@ func test_hint_brings_its_arrow_on_screen() -> void:
 func test_finishing_animations_early_also_keeps_an_arrow_on_screen() -> void:
 	# App sent to the background / pause menu mid-exit (finish_animations).
 	var v := _board("barkhide_wyvern", PROFILES.s26_ultra)
+	_panned_right(v)
 	var s := v.session
 	for id in ["a06", "a05", "a08", "a09", "a04", "a03", "a01", "a07"]:
 		s.tap(id)
@@ -153,20 +193,7 @@ func test_finishing_animations_early_also_keeps_an_arrow_on_screen() -> void:
 	assert_true(_visible(v, "a02"))
 
 
-# --- every level, every profile ----------------------------------------------
-
-func test_every_level_can_be_finished_without_panning_on_every_profile() -> void:
-	var failures: Array = []
-	for profile in PROFILES:
-		for w in _campaign.worlds:
-			for l in _campaign.levels_in_world(w.id):
-				var v := _board(l, PROFILES[profile])
-				var why := _play_without_panning(v)
-				if why != "":
-					failures.append("%s %s: %s" % [profile, l, why])
-				remove_child(v)
-				v.free()
-	assert_eq(failures, [], "%d failure(s)" % failures.size())
+# Every level x many phone / tablet profiles: tests/content/test_board_fit.gd.
 
 
 # --- frame timing (120 Hz / variable refresh / stalls) ------------------------
@@ -197,8 +224,8 @@ func test_exit_completes_once_for_any_frame_delta() -> void:
 ## Barkhide Wyvern through the real screen as the S26 Ultra lays it out
 ## (720x1560 logical, 1.875 logical px per dp = density 300 on the logical
 ## viewport), after dragons 1-5 so an interstitial
-## is due (D-63). The player never pans: taps what is on screen, Hint when
-## stuck. Must reach Results for both the with-ads build (mock SDK, consent
+## is due (D-63). The player never pans and uses no hint: taps free arrows
+## on screen. Must reach Results for both the with-ads build (mock SDK, consent
 ## done, interstitial loaded) and the no-ads build (base provider).
 func _complete_on_phone_screen(provider: AdProvider) -> String:
 	var app := AppDriver.new(self, "visibility")
@@ -218,6 +245,7 @@ func _complete_on_phone_screen(provider: AdProvider) -> String:
 	Game.persist()
 	var due := Game.ads.dragons_since_interstitial()
 	Game.reset_to("level_select")
+	await wait_process_frames(2)   # one screen per frame, as a player opens them
 	Game.go("puzzle", {"level_id": "barkhide_wyvern"})
 	await wait_process_frames(3)
 	var pz := app.screen()
@@ -225,8 +253,8 @@ func _complete_on_phone_screen(provider: AdProvider) -> String:
 	var why := ""
 	if due < 4:
 		why = "interstitial not due (%d)" % due
-	elif _visible(v, "a02"):
-		why = "precondition: a02 should start off screen here (board %s, zoom %.3f)" % [v.size, v.zoom]
+	elif v.zoom < 1.2:
+		why = "precondition: the board should open zoomed as on the S26 Ultra (board %s, zoom %.3f)" % [v.size, v.zoom]
 	var pid := pz.get_instance_id()
 	for _i in 30:
 		if why != "" or Game.current_screen_name() != "puzzle":
@@ -240,14 +268,8 @@ func _complete_on_phone_screen(provider: AdProvider) -> String:
 				pick = id
 				break
 		if pick == "":
-			if not app.press("HintButton"):
-				why = "no arrow on screen and Hint unavailable (%s left)" % [v.session.board.remaining_ids()]
-				break
-			await wait_process_frames(1)
-			pick = v.hint_id()
-			if pick == "" or not _visible(v, pick):
-				why = "hint '%s' not on screen; %s left; looks empty=%s" % [pick, v.session.board.remaining_ids(), _visible_count(v) == 0]
-				break
+			why = "no free arrow on screen; %s left; looks empty=%s" % [v.session.board.remaining_ids(), _visible_count(v) == 0]
+			break
 		_touch_visible(v, pick)
 		if v.session.is_complete():
 			break   # the last arrow is leaving; Results follow
@@ -256,6 +278,9 @@ func _complete_on_phone_screen(provider: AdProvider) -> String:
 		if Game.current_screen_name() != "level_complete":
 			why = "stuck on %s; %s left, looks empty=%s" % [Game.current_screen_name(),
 				v.session.board.remaining_ids() if is_instance_valid(v) else [], is_instance_valid(v) and _visible_count(v) == 0]
+		else:
+			var stars := app.screen().find_child("Stars", true, false) as StarRow
+			await wait_until(func(): return stars.revealed, 3.0)   # let Results settle before teardown
 	Ui.dpi_override = 0.0
 	app.stop()
 	await wait_process_frames(3)

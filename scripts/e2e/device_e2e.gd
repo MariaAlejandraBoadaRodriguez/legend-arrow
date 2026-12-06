@@ -698,7 +698,7 @@ func solve_paced(level_id: String, pause_s: float) -> bool:
 ## Wyvern opened zoomed with arrow a02 outside the view; after the visible
 ## arrows the board looked empty and the level never finished. These journeys
 ## play every World 1 dragon from a fresh save tapping only what is on screen
-## (never BoardView.reveal), with Hint when nothing visible is free. CI runs
+## (never BoardView.reveal, never a hint). CI runs
 ## them on a 1080x2340 / 450 dpi display. Results, the awakening and the dragon
 ## page are reached for each dragon; from the 4th on an interstitial is due
 ## and the level must still complete.
@@ -726,9 +726,9 @@ func _w1_player() -> void:
 	check(Game.progression.is_level_completed("mistwood_elder"), "World 1 complete")
 
 
-## Plays the current puzzle tapping only arrows on screen; Hint when none of
-## them is free. Fails (with a screenshot) if the board shows no arrow while
-## some remain, or a hint points at an arrow that is not on screen.
+## Plays the current puzzle tapping only free arrows on screen, never a hint
+## (free hints run out; the no-ads build has no more). Fails (with a
+## screenshot) if the board shows no arrow, or no free arrow, while some remain.
 func play_as_player(level_id: String) -> bool:
 	if not await wait_screen("puzzle"): return false
 	var pz: Control = Game.current_screen()
@@ -752,12 +752,9 @@ func play_as_player(level_id: String) -> bool:
 			return check(false, "%s: board shows no arrow while %d remain %s (zoom %.3f)" % [level_id,
 				pz.session.board.remaining_count(), pz.session.board.remaining_ids(), b.zoom])
 		if pick == "":
-			if not await tap("HintButton"): return false
-			await frames(3)
-			pick = b.hint_id()
-			if pick == "" or not _on_screen(b, pick):
-				await shot("hint_off_screen_" + level_id)
-				return check(false, "%s: hint '%s' is not on screen" % [level_id, pick])
+			await shot("no_free_arrow_" + level_id)
+			return check(false, "%s: no free arrow on screen (%d left, free: %s, zoom %.3f)" % [level_id,
+				pz.session.board.remaining_count(), pz.session.board.removable_ids(), b.zoom])
 		if not await tap_arrow(b, pick, true): return false
 	return check(pz.session.is_complete(), "%s solved by on-screen taps" % level_id)
 
