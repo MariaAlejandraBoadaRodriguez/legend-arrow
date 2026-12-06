@@ -34,6 +34,7 @@ var boot_result: Dictionary = {}
 var booted := false
 var ad_fullscreen := false    # a full-screen ad is showing (timers hold)
 var force_mock_ads := false   # set by Main for on-device E2E runs (before boot)
+var force_no_ads := false     # set by Main for the promo recording: the no-ads build's provider
 ## Debug builds only (set by Main for the real-SDK E2E journeys, before boot):
 ## UMP debug geography "EEA" / "OTHER" / "US_STATE" and a clean consent state.
 var ads_debug_geography := ""
@@ -76,6 +77,8 @@ func boot(save_path: String = "user://save.json") -> Dictionary:
 ## Android uses the Kotlin plugin when present; an Android build without it
 ## gets no ads at all. Desktop/editor runs use the mock so the flow is testable.
 func _default_ad_provider() -> AdProvider:
+	if force_no_ads:
+		return AdProvider.new()   # same as an Android build without the ads plugin
 	if force_mock_ads:
 		return MockAdProvider.new()
 	if Engine.has_singleton(AndroidAdProvider.SINGLETON):
