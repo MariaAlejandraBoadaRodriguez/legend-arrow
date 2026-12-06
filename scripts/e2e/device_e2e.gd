@@ -24,7 +24,10 @@ const JOURNEYS := ["fresh_install", "partial_a", "partial_b", "blocked_undo", "h
 	# Real Google SDK with Google's TEST IDs (debug build only), consent
 	# region forced with UMP debug settings, clean consent state each launch.
 	"ads_real_consent_eea", "ads_real_consent_eea_decline", "ads_real_consent_other",
-	"ads_real_consent_us", "ads_real_rewarded", "ads_real_interstitial"]
+	"ads_real_consent_us", "ads_real_rewarded", "ads_real_interstitial",
+	# Hotfix 0.3.1 (D-69): every World 1 dragon played by someone who never
+	# pans; with Google's SDK (TEST IDs) and with the no-ads provider.
+	"ads_real_w1_player", "w1_player_noads"]
 const ACTION_DONE := "user://e2e_action_done"
 
 var journey := ""
@@ -689,6 +692,83 @@ func solve_paced(level_id: String, pause_s: float) -> bool:
 	return check(pz.session.is_complete(), "%s solved by taps" % level_id)
 
 
+# --- hotfix 0.3.1 (D-69): play like a person who never pans ---------------------
+
+## Production bug (0.3.0, Samsung Galaxy S26 Ultra, Android 16): Barkhide
+## Wyvern opened zoomed with arrow a02 outside the view; after the visible
+## arrows the board looked empty and the level never finished. These journeys
+## play every World 1 dragon from a fresh save tapping only what is on screen
+## (never BoardView.reveal), with Hint when nothing visible is free. CI runs
+## them on a 1080x2340 / 450 dpi display. Results, the awakening and the dragon
+## page are reached for each dragon; from the 4th on an interstitial is due
+## and the level must still complete.
+func ads_real_w1_player() -> void:
+	await _w1_player()
+
+
+func w1_player_noads() -> void:
+	Game.set_ad_provider(AdProvider.new())   # what the no-ads build uses
+	await _w1_player()
+
+
+func _w1_player() -> void:
+	if not await _setup_tutorial_done(): return
+	_say("W1 display=%s ads=%s" % [get_viewport().get_visible_rect().size,
+		Game.ads.provider.get_script().resource_path.get_file()])
+	for l in Game.campaign.levels_in_world("w01"):
+		if not await open_next_puzzle(l): return
+		if not await play_as_player(l): return
+		if not await wait_screen("level_complete", 10.0): return
+		if not check(await results_settled(l), "%s: results" % l): return
+		_say("W1 %s complete; dragons_since_interstitial=%d %s" % [l, Game.ads.dragons_since_interstitial(), Game.ads.debug_summary()])
+		if not await collect_awakening(): return
+		Game.reset_to("home")
+	check(Game.progression.is_level_completed("mistwood_elder"), "World 1 complete")
+
+
+## Plays the current puzzle tapping only arrows on screen; Hint when none of
+## them is free. Fails (with a screenshot) if the board shows no arrow while
+## some remain, or a hint points at an arrow that is not on screen.
+func play_as_player(level_id: String) -> bool:
+	if not await wait_screen("puzzle"): return false
+	var pz: Control = Game.current_screen()
+	if not check(pz.level_id == level_id, "puzzle %s" % level_id): return false
+	var b: BoardView = pz.board
+	_say("W1 %s zoom=%.3f cell=%.1f board=%s" % [level_id, b.zoom, b.cell_size(), b.size])
+	await shot("player_" + level_id)
+	for _i in pz.session.board.total_count() * 3:
+		if pz.session.is_complete():
+			return true
+		await idle(b)
+		var on_screen := 0
+		var pick := ""
+		for id in pz.session.board.remaining_ids():
+			if _on_screen(b, id):
+				on_screen += 1
+				if pick == "" and pz.session.board.is_removable(id):
+					pick = id
+		if on_screen == 0:
+			await shot("looks_empty_" + level_id)
+			return check(false, "%s: board shows no arrow while %d remain %s (zoom %.3f)" % [level_id,
+				pz.session.board.remaining_count(), pz.session.board.remaining_ids(), b.zoom])
+		if pick == "":
+			if not await tap("HintButton"): return false
+			await frames(3)
+			pick = b.hint_id()
+			if pick == "" or not _on_screen(b, pick):
+				await shot("hint_off_screen_" + level_id)
+				return check(false, "%s: hint '%s' is not on screen" % [level_id, pick])
+		if not await tap_arrow(b, pick, true): return false
+	return check(pz.session.is_complete(), "%s solved by on-screen taps" % level_id)
+
+
+func _on_screen(b: BoardView, id: String) -> bool:
+	for c in b.session.board.arrow(id).cells:
+		if b.is_cell_visible(c):
+			return true
+	return false
+
+
 # --- helpers ------------------------------------------------------------------
 
 func _process(delta: float) -> void:
@@ -820,15 +900,22 @@ func tap(node_name: String) -> bool:
 	return check(true, "tap %s" % node_name)
 
 
-func tap_arrow(board: BoardView, id: String) -> bool:
+## as_player: never pans; taps a cell of the arrow that is on screen.
+func tap_arrow(board: BoardView, id: String, as_player := false) -> bool:
 	if not check(board.session.board.remaining_ids().has(id), "arrow %s on board" % id):
 		return false
 	await idle(board)
 	var cells := board.session.board.arrow(id).cells
-	if not board.is_cell_visible(cells[cells.size() / 2]):
+	var cell: Vector2i = cells[cells.size() / 2]
+	if as_player:
+		var seen := cells.filter(func(c): return board.is_cell_visible(c))
+		if not check(not seen.is_empty(), "arrow %s on screen" % id):
+			return false
+		cell = seen[seen.size() / 2]
+	elif not board.is_cell_visible(cell):
 		board.reveal(id)  # zoomed board: bring the arrow into view first
 		await frames(2)
-	var local := board.cell_center(cells[cells.size() / 2])
+	var local := board.cell_center(cell)
 	# Record what the board itself receives: when it processed the press and
 	# the release, and whether it turned them into a tap. A tap the board
 	# drops fails here, at the tap, instead of later at a disabled button.

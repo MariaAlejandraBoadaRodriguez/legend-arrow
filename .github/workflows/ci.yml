@@ -461,12 +461,17 @@ jobs:
           # size (1600x2560, 320 dpi): Google answered "No fill" to every test
           # ad request on the API 36 tablet emulator in runs 47291412765,
           # 47295881394 and 47300756262; the API 36 checks stay as they are.
+          # Hotfix 0.3.1 (D-69): API 34 and 36 play all of World 1 as a player
+          # who never pans (on-screen taps only) on a Samsung Galaxy S2x Ultra
+          # display, 1080x2340 at 450 dpi, with Google's SDK (TEST IDs) and
+          # with the no-ads provider.
           # Each line runs as its own `sh -c`; /data is printed and checked
           # (>= 1 GB free) before and after the journeys and the repeat step.
           script: |
             scripts/device_space.sh before-journeys
             scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android && scripts/measure_device.sh build/android/legend-arrow-debug.apk build/e2e-android/measure-emulator; rc=$?; scripts/device_space.sh after-journeys || rc=1; exit $rc
             E2E_JOURNEYS="cadence_a cadence_b" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/cadence
+            if [ "${{ matrix.api }}" != "26" ]; then E2E_WM_SIZE=1080x2340 E2E_WM_DENSITY=450 E2E_CLEAR_EACH=1 E2E_TIMEOUT_S=900 E2E_JOURNEYS="ads_real_w1_player w1_player_noads" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/s26-size-world1; rc=$?; adb shell wm size reset; adb shell wm density reset; exit $rc; fi
             if [ "${{ matrix.api }}" = "34" ]; then E2E_WM_SIZE=1600x2560 E2E_WM_DENSITY=320 E2E_CLEAR_EACH=1 E2E_TIMEOUT_S=600 E2E_JOURNEYS="ads_real_rewarded ads_real_interstitial" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/real-ads-tablet-size; rc=$?; adb shell wm size reset; adb shell wm density reset; exit $rc; fi
             E2E_CLEAR_EACH=1 E2E_TIMEOUT_S=600 E2E_JOURNEYS="ads_real_consent_eea ads_real_consent_eea_decline ads_real_consent_other ads_real_consent_us ads_real_rewarded ads_real_interstitial" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/real-ads
             if [ "${{ matrix.api }}" = "26" ]; then scripts/device_space.sh before-repeat && { E2E_CLEAR_EACH=1 E2E_JOURNEYS="fresh_install fresh_install fresh_install fresh_install fresh_install fresh_install" scripts/android_e2e.sh build/android/legend-arrow-debug.apk build/e2e-android/repro-fresh-after-clear; rc=$?; scripts/device_space.sh after-repeat || rc=1; exit $rc; }; fi
