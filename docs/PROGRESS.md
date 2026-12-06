@@ -1,6 +1,18 @@
 # Progress
 
-_Last updated: 2026-12-04 (0.3.0 phase 2 done; one gate FAILS, owner decision)_
+_Last updated: 2026-12-06 (hotfix 0.3.1 / versionCode 6 in progress)_
+
+## 0.3.1 hotfix (versionCode 6): Barkhide Wyvern "never completes" — D-69
+Report: 0.3.0 from Google Play, Samsung Galaxy S26 Ultra (One UI, Android 16), World 1 dragon 6; board looks empty, level never finishes. Branch `claude/beautiful-shannon-omax2t` (promo commits set aside in `ba59562`; the diff to main is this fix only).
+- Reproduced before fixing: desktop (1080x2340 @ 450 dpi, 1440x3120 @ 600 dpi): zoom 1.289, a02 fully off screen (`docs/qa/hotfix_0_3_1/`). Emulator, CI run 47606911532 on `90211a2` (no fix): API 34 + API 36, with ads and without → FAIL "board shows no arrow while 1 remain [a02]".
+- All 100 levels x 9 profiles (`docs/qa/hotfix_0_3_1/board_fit.md`): on phones only 8-10 levels can open fully on screen at 40 dp; every level is finishable with no pan and no hint after the fix (3 random orders each).
+- Fix: opening view centres the arrows (and a free arrow); after each exit a free arrow is kept on screen; hints come on screen. `verify_all.sh` 284/284 PASS locally; the new tests fail on 0.3.0.
+- Version 0.3.1 / versionCode 6 (both presets, CI rehearsals, `release.yml` default). Consent retry stays in the backlog (0.3.2).
+- Physical check on a Samsung S2x Ultra: BLOCKED (reporter's device).
+
+- CI on the fix `bc158bd`: [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) green except D-67 (API 36 real ads); World 1 player journeys PASS on API 34 and 36; AAB rehearsals versionCode 6. Owner decisions D-70: D-48 kept; Samsung check = post-release verification.
+
+Next command: hotfix PR → merge when its CI is green except D-67 → owner runs `release.yml` (with-ads, version_code 6).
 
 ## 0.3.0 — phase 2: READY (API 36 No fill accepted, D-67; tablet check PASS 2026-12-05)
 - 2026-12-05: owner's tablet check (Lenovo Tab P12, Android 15, Canada) ALL PASS → D-67 condition met. Latest CI on `8ce7e3c`: runs 47410919838 / 47410906719 green except API 36 (No fill). 2026-12-05: owner accepted the API 36 UMP "Error making request." (run 47461923930) under D-67; consent retry → 0.3.1 backlog. Final PR CI on `da21373`: API 26 + 34 green in both runs. Next: merge PR #11 (privacy.html goes live), then owner runs `release.yml` (with-ads, version_code 5).

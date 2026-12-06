@@ -1,3 +1,19 @@
+# Release checklist — Legend Arrow 0.3.1 (versionCode 6), hotfix
+
+> **Status: READY** once the hotfix PR is merged. Only exception: API 36 emulator real ads (D-67, owner-accepted).
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | versionCode 6 / versionName 0.3.1, package `com.mariaalejandraboada.legendarrow` (APK + both AAB rehearsals) | PASS | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) |
+| 2 | Barkhide Wyvern freeze reproduced before the fix, gone after (emulator API 34 + 36, with and without ads) | PASS | [CI run 47606911532](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47606911532) (FAIL before), [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) (PASS after) |
+| 3 | Every level playable with no pan and no hint on 9 profiles | PASS | `docs/qa/hotfix_0_3_1/board_fit.md` |
+| 4 | Full regression (GUT 284, desktop E2E, emulators, screen matrix) | PASS except D-67 | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) |
+| 5 | Diff to 0.3.0 limited to the fix + version (no ads/consent change; consent retry stays in 0.3.2) | PASS | PR diff |
+| 6 | Release AAB with-ads, version_code 6 (`release.yml`) | Owner, after merge | `aab_report.txt` |
+| 7 | Post-release: reporter's Samsung Galaxy S26 Ultra, World 1 dragon 6 completes after the Play update | BLOCKED (post-release, D-70) | — |
+
+# 0.3.0 checklist (kept for reference)
+
 # Release checklist — Legend Arrow 0.3.0 (versionCode 5), real AdMob ads
 
 > **Status: READY.** Item 4 FAILS on the API 36 tablet emulator only (Google No fill), accepted by the owner (D-67); its condition, item 11 (owner's Lenovo tablet), PASSED on 2026-12-05. Latest PR CI: runs 47410919838 / 47410906719 on `8ce7e3c`, all green except API 36 (No fill). Details: `QA_REPORT.md`. Latest evidence: runs 47397917102 / 47397907443 on `57e83a1` (API 26 + 34 green, API 36 No fill only). Earlier evidence run [47316426792](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47316426792) on `8915a38`.

@@ -1,3 +1,26 @@
+# QA report — Legend Arrow 0.3.1 (versionCode 6) — hotfix: Barkhide Wyvern "never completes" (D-69, D-70)
+
+> **Release status (0.3.1): READY** — all gates PASS except the API 36 emulator real-ad journeys (Google "No fill"), the owner-accepted exception D-67. The Samsung Galaxy S26 Ultra check is post-release verification (D-70): **BLOCKED** until the reporter updates from Google Play.
+
+Scope: only the board-visibility fix (`scripts/ui/board_view.gd`; test-only `Ui.dp` density hook) and the version bump. Nothing else from 0.3.0 changed (no ads, rules, timing or content change).
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| H1 | Reproduction before the fix (0.3.0 code + new journeys): API 34 and API 36 (Android 16 image) at 1080x2340 / 450 dpi, with Google's SDK (TEST IDs, interstitial due and loaded on API 34) and with the no-ads provider | **FAIL as reported**: "barkhide_wyvern: board shows no arrow while 1 remain [a02] (zoom 1.289)" | [CI run 47606911532](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47606911532) on `90211a2`; desktop capture `docs/qa/hotfix_0_3_1/before_*.png` |
+| H2 | Regression tests fail on 0.3.0 | PASS (they fail): `test_board_visibility.gd` 7 of 10, `test_board_fit.gd` 620 level x profile x seed failures | local runs with `board_view.gd` from `main` |
+| H3 | All 100 levels x 9 profiles (S26 Ultra 450/600 dpi, 720p, 360 dp, 20:9, 21:9, foldable cover + inner, 7" + 11" tablets), 3 random orders: finished with no pan and no hint | PASS (0 failures) | `tests/content/test_board_fit.gd`; report `docs/qa/hotfix_0_3_1/board_fit.md` |
+| H4 | Levels fully on screen at start (information; D-48 kept by the owner, D-70) | phones 8-10 / 100, foldable inner 36, 7" tablet 35, 11" tablet 100 | same report |
+| H5 | Frame timing: exits finish exactly once for deltas 0, 1/240, 1/120, 1/60, 0.25, 5 s (normal and reduced motion) | PASS | `test_exit_completes_once_for_any_frame_delta` |
+| H6 | Completion with an interstitial due: real puzzle screen at S26 Ultra layout, with ads (mock SDK) and no-ads provider, no pan, no hint → Results | PASS | `test_phone_screen_completes_*` |
+| H7 | GUT suite | PASS 284/284 | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908), job "Godot import, script check and tests"; local `scripts/verify_all.sh` |
+| H8 | E2E World 1 played as a player (on-screen taps only, no hints), all 10 dragons to Results + awakening, 1080x2340 / 450 dpi | PASS on API 34 and API 36, `ads_real_w1_player` + `w1_player_noads` | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) |
+| H9 | All existing journeys (regression) | PASS on API 26 / 34 / 36 except D-67 (API 36 `ads_real_rewarded`, `ads_real_interstitial`: "No fill") | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) |
+| H10 | Desktop E2E phone + tablet, screen matrix P1-P7, Kotlin plugin, store assets | PASS | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) |
+| H11 | AAB rehearsals: versionCode 6 / 0.3.1, package unchanged | PASS ("versionCode is 6") | [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908), job "Export Android debug APK" |
+| H12 | Samsung Galaxy S26 Ultra (reporter), World 1 dragon 6 after updating from Google Play | **BLOCKED** (post-release verification, D-70) | — |
+
+# 0.3.0 report (kept for reference)
+
 # QA report — Legend Arrow 0.3.0 (versionCode 5) — real AdMob ads
 
 > **Release status (0.3.0): READY — all gates PASS except the API 36 emulator real-ad gate, which FAILS (Google "No fill") and is accepted by the owner as an exception (D-67); its condition, the owner's Lenovo tablet check, PASSED on 2026-12-05.**

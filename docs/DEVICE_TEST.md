@@ -82,6 +82,13 @@ Use the debug APK named in `QA_REPORT.md` (it uses Google's **test** ad IDs: eve
 
 ---
 
+## Part D — 0.3.1 post-release verification (Samsung, D-70)
+Done by the person who reported the bug, on their Samsung Galaxy S26 Ultra (One UI, Android 16), after 0.3.1 reaches them on Google Play. Not a release gate.
+1. Play Store → Legend Arrow → Update; confirm the version is 0.3.1 (Settings → Apps → Legend Arrow).
+2. Open World 1, dragon 6 "Barkhide Wyvern" and play it without pinching or dragging the board.
+3. Expected: the arrow at the far left is visible from the start; when the arrows you see are gone, the board shows the next one by itself; the level ends with Results and the awakening.
+4. Report PASS/FAIL (a screenshot if it fails). Until then this check is **BLOCKED**.
+
 ## Manual checklist (tick each line, add notes)
 
 Write down your tablet model (Settings → About tablet) and Android version.

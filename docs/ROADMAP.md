@@ -133,5 +133,5 @@ Milestones M0–M6 come from `CLAUDE.md`; phases 1–10 from the brief (§3). Ev
 - **M5** (Phases 8, 9 E2E/emulator). ✅ CI green — see PROGRESS.
 - **M6** (Phases 9 release, 10). ✅ CI green — owner prerequisites listed in RELEASE_CHECKLIST.md.
 
-## Backlog 0.3.1
+## Backlog 0.3.2 (0.3.1 is the Barkhide Wyvern hotfix only, D-69)
 - **Consent-request retry** (owner, 2026-12-05, D-67): if Google's UMP consent-info request fails at launch (e.g. "Error making request." seen on the API 36 emulator, run 47461923930), retry when the app returns to the foreground or the network comes back, so an EEA player still sees the form and ads resume in the same session. With unit tests (mock provider error → retry → READY) and no retry loop while offline.
