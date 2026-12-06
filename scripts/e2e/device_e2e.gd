@@ -630,8 +630,11 @@ func promo() -> void:
 		await seconds(0.8)
 		_mark("hard_%s" % pick[0])
 		var n := 0
+		# LEGEND_PROMO_HARD_TAPS: arrows cleared per later-world board (default
+		# 6, the store cuts' timing); the social cuts clear more of the board.
+		var max_taps := int(OS.get_environment("LEGEND_PROMO_HARD_TAPS")) if OS.get_environment("LEGEND_PROMO_HARD_TAPS").is_valid_int() else 6
 		for id in pz.level.solution:
-			if n >= 6:
+			if n >= max_taps:
 				break
 			if pz.session.board.remaining_ids().has(id):
 				if not await tap_arrow(pz.board, id): return

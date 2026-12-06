@@ -8,8 +8,8 @@ can appear). Every shot is a cut of that recording, full frame, no captions.
 Gameplay shots are sped up in the edit (1.5-2x, the game itself is not
 faster); the awakening plays at normal speed. Sound: the game's own effects
 only, no music, levelled to about -14 LUFS. The only added element is the
-end card: the app icon, "Legend Arrow" and "Get it on Google Play" over the
-blurred last dragon.
+end card: the app icon, "Legend Arrow" and "Get it on Google Play" on the
+game's own off-white.
 
   python3 tools/make_promo_social.py <work_dir> <out_dir>
 Writes <out>/legend_arrow_instagram.mp4 and <out>/legend_arrow_tiktok.mp4
@@ -30,25 +30,30 @@ W, H = 1080, 1920
 
 
 def cuts(m):
-    """name -> [(start_frame, end_frame, speed, kind)]; kind footage|end."""
-    hook = m["hook_start"]
-    aw = m["awaken_start"]
-    rp = m["replay_start"]
+    """name -> ([(start_frame, end_frame, speed, kind)], min_s, max_s).
+    Frames index the take; kind footage|end. Speed 1.0 = real time."""
+    hook = m["hook_start"]                 # Starwing Dragon awakening (World 10)
+    rp, rr = m["replay_start"], m["results_record"]
+    w05, w10 = m["hard_w05"], m["hard_w10"]
+    clears = (rp + 15, rp + 93, 2.0, "footage")         # World 1 board emptied, first tap at once
+    stars = (rr + 4, rr + 49, 1.0, "footage")           # 3 stars, "New record!"
+    awaken = (hook + 4, hook + 140, 1.0, "footage")     # arrows gather, the dragon appears (Continue shows at +144)
     return {
         "instagram": ([
-            (rp + 6, rp + 66, 2.0, "footage"),                       # hook: World 1 board cleared fast
-            (m["hard_w05"] + 6, m["hard_w05_end"] - 6, 1.6, "footage"),   # World 5
-            (m["hard_w10"] + 6, m["hard_w10_end"] - 6, 1.6, "footage"),   # World 10, the hardest
-            (aw + 20, aw + 200, 1.0, "footage"),                     # awakening at normal speed
-            (m["bestiary_many"], m["bestiary_many_end"], 1.3, "footage"),  # bestiary, scrolling
-            (hook + 150, hook + 225, 1.0, "end"),
+            clears,
+            stars,
+            (w05 + 180, w05 + 390, 2.0, "footage"),         # World 5 board nearly emptied
+            (w10 + 220, w10 + 390, 2.0, "footage"),         # World 10, the densest board
+            awaken,
+            (m["bestiary_many"], m["bestiary_many_end"], 1.3, "footage"),  # bestiary scrolling
+            (hook + 64, hook + 148, 1.0, "end"),
         ], 18.0, 22.0),
         "tiktok": ([
-            (rp + 6, rp + 36, 2.0, "footage"),                       # first second: fast clears
-            (rp + 36, m["results_record"], 2.0, "footage"),          # rest of the World 1 board
-            (m["hard_w10"] + 6, m["hard_w10_end"] - 6, 1.7, "footage"),   # World 10
-            (aw + 40, aw + 190, 1.0, "footage"),                     # awakening at normal speed
-            (hook + 150, hook + 210, 1.0, "end"),
+            clears,
+            (rr + 4, rr + 34, 1.0, "footage"),
+            (w10 + 130, w10 + 390, 2.0, "footage"),
+            awaken,
+            (hook + 58, hook + 148, 1.0, "end"),
         ], 13.0, 16.0),
     }
 
@@ -58,15 +63,22 @@ def vfilter(kind, dur, sp):
     if kind == "footage":
         return f"[0:v]{pts},scale={W}:{H},format=yuv420p[v]"
     font = base.esc(base.FONT)
+    # Rounded app icon (radius 76 of 400), as launchers show it.
+    r = 76
+    corner = (f"if(gt(abs(W/2-X),W/2-{r})*gt(abs(H/2-Y),H/2-{r}),"
+              f"if(lte(hypot({r}-(W/2-abs(W/2-X)),{r}-(H/2-abs(H/2-Y))),{r}),255,0),255)")
     return ";".join([
-        f"[0:v]{pts},scale={W}:{H},gblur=sigma=40,eq=brightness=-0.05:saturation=0.85[bg]",
-        "[1:v]scale=380:380[ic]",
-        "[bg][ic]overlay=(W-w)/2:(H-h)/2-300[b0]",
-        f"[b0]drawtext=fontfile='{font}':text='Legend Arrow':fontsize=124:fontcolor={base.INK}"
-        ":borderw=6:bordercolor=white@0.6:x=(w-tw)/2:y=h/2-30,"
-        f"drawtext=fontfile='{font}':text='Get it on Google Play':fontsize=58:fontcolor=white"
-        f":box=1:boxcolor={base.ACCENT}@0.95:boxborderw=28:x=(w-tw)/2:y=h/2+150,"
-        f"fade=t=in:st=0:d=0.25,format=yuv420p[v]",
+        # Background: the game's own off-white with a soft vignette (no footage
+        # shows through, so no screen text can).
+        f"[0:v]{pts},scale={W}:{H},drawbox=x=0:y=0:w=iw:h=ih:color=0xF7F6F2:t=fill,"
+        f"vignette=angle=PI/12[bg]",
+        f"[1:v]scale=400:400,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{corner}'[ic]",
+        "[bg][ic]overlay=(W-w)/2:560[b0]",
+        f"[b0]drawtext=fontfile='{font}':text='Legend Arrow':fontsize=128:fontcolor={base.INK}"
+        ":x=(w-tw)/2:y=1030,"
+        f"drawtext=fontfile='{font}':text='Get it on Google Play':fontsize=60:fontcolor=white"
+        f":box=1:boxcolor={base.ACCENT}:boxborderw=30:x=(w-tw)/2:y=1250,"
+        f"fade=t=in:st=0:d=0.2:color=0xF7F6F2,format=yuv420p[v]",
     ])
 
 
@@ -111,7 +123,7 @@ def main():
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                             "-af", "highpass=f=60,acompressor=threshold=-24dB:ratio=3:attack=2:release=80,"
                                    "loudnorm=I=-14:TP=-1.5:LRA=9",
-                            "-c:v", "libx264", "-profile:v", "high", "-level", "4.2", "-crf", "17",
+                            "-c:v", "libx264", "-profile:v", "high", "-level", "4.2", "-crf", "14",
                             "-preset", "slow", "-maxrate", "16M", "-bufsize", "32M",
                             "-pix_fmt", "yuv420p", "-r", str(FPS),
                             "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
