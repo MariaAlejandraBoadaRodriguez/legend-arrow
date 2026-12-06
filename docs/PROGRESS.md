@@ -10,7 +10,9 @@ Report: 0.3.0 from Google Play, Samsung Galaxy S26 Ultra (One UI, Android 16), W
 - Version 0.3.1 / versionCode 6 (both presets, CI rehearsals, `release.yml` default). Consent retry stays in the backlog (0.3.2).
 - Physical check on a Samsung S2x Ultra: BLOCKED (reporter's device).
 
-Next command: CI on the fix head; then the owner runs `release.yml` (with-ads, version_code 6) once she approves.
+- CI on the fix `bc158bd`: [CI run 47609142908](https://github.com/MariaAlejandraBoadaRodriguez/legend-arrow/actions/runs/47609142908) green except D-67 (API 36 real ads); World 1 player journeys PASS on API 34 and 36; AAB rehearsals versionCode 6. Owner decisions D-70: D-48 kept; Samsung check = post-release verification.
+
+Next command: hotfix PR → merge when its CI is green except D-67 → owner runs `release.yml` (with-ads, version_code 6).
 
 ## 0.3.0 — phase 2: READY (API 36 No fill accepted, D-67; tablet check PASS 2026-12-05)
 - 2026-12-05: owner's tablet check (Lenovo Tab P12, Android 15, Canada) ALL PASS → D-67 condition met. Latest CI on `8ce7e3c`: runs 47410919838 / 47410906719 green except API 36 (No fill). 2026-12-05: owner accepted the API 36 UMP "Error making request." (run 47461923930) under D-67; consent retry → 0.3.1 backlog. Final PR CI on `da21373`: API 26 + 34 green in both runs. Next: merge PR #11 (privacy.html goes live), then owner runs `release.yml` (with-ads, version_code 5).
