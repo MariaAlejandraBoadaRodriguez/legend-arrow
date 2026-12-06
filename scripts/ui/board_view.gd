@@ -144,6 +144,36 @@ func is_cell_visible(c: Vector2i) -> bool:
 	return Rect2(Vector2.ZERO, size).has_point(cell_center(c))
 
 
+## True when some cell of the arrow is on screen.
+func is_arrow_visible(id: String) -> bool:
+	if session == null or not session.board.has_arrow(id):
+		return false
+	for c in session.board.arrow(id).cells:
+		if is_cell_visible(c):
+			return true
+	return false
+
+
+## A zoomed board (cells kept >= MIN_CELL_DP) can leave arrows outside the
+## view. It must never look empty while arrows remain (hotfix 0.3.1, D-69:
+## Barkhide Wyvern on a 450-600 dpi phone opened with a column-0 arrow off
+## screen; with the rest cleared the level looked finished but was not). If
+## no remaining arrow is on screen, pan to the one nearest the view's centre.
+func keep_an_arrow_in_view() -> void:
+	if session == null or session.board.is_empty() or size.x <= 0.0 or size.y <= 0.0:
+		return
+	var nearest := ""
+	var best := INF
+	for id in session.board.remaining_ids():
+		if is_arrow_visible(id):
+			return
+		var d := cell_center_f(_arrow_mid(id)).distance_squared_to(size / 2.0)
+		if d < best:
+			best = d
+			nearest = id
+	reveal(nearest)
+
+
 func pan_by(delta: Vector2) -> void:
 	pan += delta
 	_layout()
@@ -374,6 +404,8 @@ func play_restored(id: String) -> void:
 
 
 func show_hint(id: String) -> void:
+	if not is_arrow_visible(id):
+		reveal(id)  # a hint must show its arrow, wherever the view is (D-69)
 	_hint_id = id
 	_hint_t = 0.0
 	set_process(true)
@@ -389,6 +421,8 @@ func finish_animations() -> void:
 	_leaving.clear()
 	_pulse.clear()
 	_arrival.clear()
+	if not done.is_empty():
+		keep_an_arrow_in_view()
 	queue_redraw()
 	for id in done:
 		exit_finished.emit(id)
@@ -402,6 +436,8 @@ func _process(delta: float) -> void:
 			finished.append(id)
 	for id in finished:
 		_leaving.erase(id)
+	if not finished.is_empty() and _leaving.is_empty():
+		keep_an_arrow_in_view()
 	for id in _pulse.keys():
 		_pulse[id] += delta
 		if _pulse[id] > 0.15:

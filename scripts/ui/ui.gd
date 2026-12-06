@@ -133,12 +133,16 @@ static func focus_later(c: Control) -> void:
 ## Density-independent pixels -> this node's logical (canvas) pixels:
 ## physical px per dp (dpi / 160) times logical px per physical px (the
 ## canvas_items stretch). Falls back to 1 logical px per dp off-device.
-static var dpi_override := 0.0   # screen captures simulate a device density
+## Screen captures and tests simulate a device density (never set in the app).
+## With no window (headless tests) it is the density of the logical viewport.
+static var dpi_override := 0.0
 
 
 static func dp(value: float, node: CanvasItem) -> float:
 	var dpi := dpi_override if dpi_override > 0.0 else float(DisplayServer.screen_get_dpi())
 	var win := Vector2(DisplayServer.window_get_size())
+	if dpi_override > 0.0 and win.x <= 0.0 and node != null and node.is_inside_tree():
+		win.x = node.get_viewport_rect().size.x
 	if dpi <= 0.0 or win.x <= 0.0 or node == null or not node.is_inside_tree():
 		return value
 	var logical := node.get_viewport_rect().size.x

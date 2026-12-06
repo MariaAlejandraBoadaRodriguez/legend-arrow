@@ -27,7 +27,7 @@ on:
       version_code:
         description: "Expected versionCode (must match export_presets.cfg)"
         type: string
-        default: "5"
+        default: "6"
 
 permissions:
   contents: read

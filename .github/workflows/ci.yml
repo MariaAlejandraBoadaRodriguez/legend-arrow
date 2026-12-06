@@ -198,7 +198,7 @@ jobs:
         run: scripts/write_ads_config.sh
 
       - name: Release AAB rehearsal with ads (throwaway key, real ads config, bundletool validation)
-        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=5 scripts/export_release.sh --rehearsal
+        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=6 scripts/export_release.sh --rehearsal
 
       - name: Remove ads_release.json
         if: always()
@@ -218,7 +218,7 @@ jobs:
           if-no-files-found: error
 
       - name: Release AAB rehearsal without ads (path used by release.yml "without-ads")
-        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=5 scripts/export_release.sh --rehearsal --no-ads
+        run: ANDROID_HOME="$ANDROID_SDK_ROOT" EXPECT_VERSION_CODE=6 scripts/export_release.sh --rehearsal --no-ads
 
       - name: Upload debug APK (unsigned for release; debug-signed)
         if: always()
