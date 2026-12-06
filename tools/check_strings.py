@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-NOT_KEYS = {"FAIL", "PASS", "SFX", "LEGEND_PROMO_SFX_ONLY", "LEGEND_PROMO_HARD_TAPS",
+NOT_KEYS = {"FAIL", "PASS", "SFX", "LEGEND_PROMO_SFX_ONLY",
             "EEA", "OTHER", "US_STATE"}   # literals that are not translation keys (env var names; UMP debug geographies)
 LIT = re.compile(r'"([A-Z][A-Z0-9_]{2,})"')
 

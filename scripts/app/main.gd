@@ -30,8 +30,6 @@ func _ready() -> void:
 		Game.force_mock_ads = geo == ""
 		Game.ads_debug_geography = geo
 		Game.ads_reset_consent = geo != ""
-		# Promo footage shows the game as the no-ads build does: no ad can appear.
-		Game.force_no_ads = e2e_journey == "promo"
 	var result := Game.boot() if not Game.booted else Game.boot_result
 	if e2e != null:
 		e2e.mock = Game.ads.provider as MockAdProvider
